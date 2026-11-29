@@ -1,0 +1,162 @@
+# Many Post — REST API Contract
+
+All timestamps are stored and serialized in UTC (ISO-8601). Scheduling and reporting operate in `Asia/Kolkata` (IST).
+
+## Authentication
+
+All `/api/**` endpoints except `POST /api/auth/login` and `GET /api/health` require:
+
+```
+Authorization: Bearer <jwt>
+```
+
+### `POST /api/auth/login` (Public)
+
+Request:
+```json
+{
+  "username": "admin",
+  "password": "secret"
+}
+```
+
+Response `200 OK`:
+```json
+{
+  "token": "<jwt>",
+  "expiresAt": "2026-11-29T12:00:00Z",
+  "username": "admin"
+}
+```
+
+Rate-limited per client IP on repeated failed attempts (`429 Too Many Requests`).
+
+---
+
+## Health
+
+### `GET /api/health` (Public)
+
+Checks application and database connectivity.
+
+Response `200 OK`:
+```json
+{
+  "status": "UP",
+  "database": "UP",
+  "timestamp": "2026-11-29T07:00:00Z"
+}
+```
+
+Response `503 Service Unavailable` if database check fails.
+
+---
+
+## Error Format
+
+All errors return a consistent JSON body:
+
+```json
+{
+  "timestamp": "2026-11-29T07:00:00Z",
+  "status": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Invalid settings request",
+  "details": {
+    "postTimes": "Number of post times must equal postsPerDay"
+  }
+}
+```
+
+---
+
+## Shared Enums
+
+- **VideoStatus**: `UPLOADED`, `PROCESSING`, `DRAFT`, `APPROVED`, `POSTING`, `POSTED`, `PARTIAL`, `SKIPPED`, `REJECTED`, `FAILED`
+- **Platform**: `INSTAGRAM`, `YOUTUBE`, `FACEBOOK`
+- **PostStatus**: `PENDING`, `PUBLISHED`, `FAILED`
+- **CaptionLanguage**: `en`, `ta`, `en-ta`
+
+---
+
+## Settings
+
+### `GET /api/settings`
+
+Response `200 OK`:
+```json
+{
+  "postsPerDay": 1,
+  "postTimes": ["19:00"],
+  "todayOverride": null,
+  "todayOverrideDate": null,
+  "paused": false,
+  "brandHandle": "@meesho",
+  "captionLanguage": "en",
+  "categories": ["Kurtis", "Sarees", "Footwear"],
+  "genders": ["Women", "Men", "Kids", "Unisex"],
+  "imageSecond": 2.0,
+  "autoPublish": false,
+  "platformsEnabled": ["INSTAGRAM", "YOUTUBE", "FACEBOOK"],
+  "reportTime": "21:30",
+  "lowQueueThreshold": 2
+}
+```
+
+### `PUT /api/settings`
+
+Validation rules:
+- `postsPerDay`: integer 1..6
+- `postTimes`: non-empty list of `"HH:mm"` strings; length must equal `postsPerDay`; times must be at least 90 minutes apart
+- `captionLanguage`: `en`, `ta`, or `en-ta`
+- `imageSecond`: >= 0.0
+- `platformsEnabled`: subset of `INSTAGRAM`, `YOUTUBE`, `FACEBOOK`
+- `reportTime`: `"HH:mm"`
+- `lowQueueThreshold`: >= 0
+
+Request & Response: same shape as `GET /api/settings` (excluding server-managed `todayOverride`/`todayOverrideDate` on input).
+
+### `POST /api/settings/pause`
+
+Sets `paused = true`. Returns updated settings.
+
+### `POST /api/settings/resume`
+
+Sets `paused = false`. Returns updated settings.
+
+---
+
+## Planned Endpoints (Phases 2–8)
+
+- Videos & Queue: `POST /api/videos/upload-url`, `POST /api/videos`, `GET /api/videos`, `GET /api/videos/{id}`, `PUT /api/videos/{id}`, `POST /api/videos/{id}/approve`, `POST /api/videos/{id}/reject`, `POST /api/videos/{id}/skip`, `POST /api/videos/{id}/regenerate`, `DELETE /api/videos/{id}`, `PUT /api/queue/order`
+- Posting & Stats: `POST /api/posting/run-now`, `GET /api/posts`, `GET /api/stats/summary`, `GET /api/stats/posts/{postId}`
+- Platform Connect: `GET /api/connect/youtube/start`, `GET /api/connect/youtube/callback`
+- Telegram Webhook: `POST /api/telegram/webhook`
+
+---
+
+## Nexora Website Contract (Phase 8)
+
+When `NEXORA_SYNC_ENABLED=true`, the backend calls:
+
+- `POST {NEXORA_API_URL}/api/products` with header `X-API-Key: {NEXORA_API_KEY}`
+- Body:
+  ```json
+  {
+    "name": "Women Kurti Set",
+    "category": "Kurtis",
+    "gender": "Women",
+    "description": "...",
+    "affiliateLink": "https://...",
+    "imageUrl": "https://...",
+    "sourceVideoId": "uuid"
+  }
+  ```
+- Expected response `201 Created`:
+  ```json
+  {
+    "id": "prod_123",
+    "slug": "women-kurti-set",
+    "url": "https://nexora-collection.vercel.app/products/women-kurti-set"
+  }
+  ```
