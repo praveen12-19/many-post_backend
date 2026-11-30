@@ -45,15 +45,21 @@ openssl rand -base64 32
 cp .env.example .env
 ```
 
-Fill in at minimum for Phase 1 local dev:
+Fill in for local dev:
 - `SPRING_PROFILES_ACTIVE=dev`
 - `DB_URL=jdbc:postgresql://localhost:5432/manypost`
 - `DB_USER=postgres`
 - `DB_PASSWORD=postgres`
+- `STORAGE_PROVIDER=cloudinary` (default; set to `r2` only if using optional Cloudflare R2)
+- `CLOUDINARY_CLOUD_NAME=<your-cloud-name>`
+- `CLOUDINARY_API_KEY=<your-api-key>`
+- `CLOUDINARY_API_SECRET=<your-api-secret>`
 - `ADMIN_USERNAME=admin`
 - `ADMIN_PASSWORD_HASH=<bcrypt-hash>`
 - `JWT_SECRET=<32+-byte-secret>`
 - `TOKEN_ENCRYPTION_KEY=<base64-32-byte-key>`
+
+*(No storage CORS setup is required with Cloudinary direct signed uploads.)*
 
 ### 4. Run the Backend
 

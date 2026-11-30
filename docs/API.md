@@ -126,9 +126,83 @@ Sets `paused = false`. Returns updated settings.
 
 ---
 
-## Planned Endpoints (Phases 2–8)
+## Videos (Upload & Registration)
 
-- Videos & Queue: `POST /api/videos/upload-url`, `POST /api/videos`, `GET /api/videos`, `GET /api/videos/{id}`, `PUT /api/videos/{id}`, `POST /api/videos/{id}/approve`, `POST /api/videos/{id}/reject`, `POST /api/videos/{id}/skip`, `POST /api/videos/{id}/regenerate`, `DELETE /api/videos/{id}`, `PUT /api/queue/order`
+### `POST /api/videos/upload-signature`
+
+Generates direct-upload parameters for the active storage provider (`cloudinary` by default, or optional `r2`). Never exposes `CLOUDINARY_API_SECRET`.
+
+Free plan limits enforced: max video `100 MB`, max image `10 MB` (when images are uploaded to `products/`).
+
+Request:
+```json
+{
+  "fileName": "kurti.mp4",
+  "contentType": "video/mp4",
+  "fileSizeBytes": 15728640
+}
+```
+
+Response `200 OK` (Cloudinary):
+```json
+{
+  "provider": "cloudinary",
+  "cloudName": "<cloud-name>",
+  "apiKey": "<api-key>",
+  "timestamp": 1732968000,
+  "signature": "<hmac-sha1-signature>",
+  "folder": "videos",
+  "publicId": "<uuid>",
+  "uploadUrl": "https://api.cloudinary.com/v1_1/<cloud-name>/video/upload"
+}
+```
+
+Frontend then sends `multipart/form-data` (`file`, `api_key`, `timestamp`, `signature`, `folder`, `public_id`) directly to `uploadUrl`.
+
+### `POST /api/videos`
+
+Registers the uploaded video in status `UPLOADED`. Stores Cloudinary `public_id` in `storageKey` and plain `secure_url` (no transformations) in `publicUrl`.
+
+Request:
+```json
+{
+  "storageKey": "videos/<uuid>",
+  "publicUrl": "https://res.cloudinary.com/<cloud-name>/video/upload/v123/videos/<uuid>.mp4",
+  "affiliateLink": "https://www.meesho.com/...",
+  "note": "Optional AI hint",
+  "fileSizeBytes": 15728640
+}
+```
+
+Response `201 Created`:
+```json
+{
+  "id": "uuid",
+  "storageKey": "videos/<uuid>",
+  "publicUrl": "https://res.cloudinary.com/<cloud-name>/video/upload/v123/videos/<uuid>.mp4",
+  "affiliateLink": "https://www.meesho.com/...",
+  "note": "Optional AI hint",
+  "productName": null,
+  "category": null,
+  "gender": null,
+  "description": null,
+  "imageKey": null,
+  "imageUrl": null,
+  "imageSecond": 2.0,
+  "durationSec": null,
+  "status": "UPLOADED",
+  "queuePosition": null,
+  "createdAt": "2026-11-30T12:00:00Z",
+  "approvedAt": null,
+  "postedAt": null
+}
+```
+
+---
+
+## Planned Endpoints (Remaining Phases 2–8)
+
+- Videos & Queue: `GET /api/videos`, `GET /api/videos/{id}`, `PUT /api/videos/{id}`, `POST /api/videos/{id}/approve`, `POST /api/videos/{id}/reject`, `POST /api/videos/{id}/skip`, `POST /api/videos/{id}/regenerate`, `DELETE /api/videos/{id}`, `PUT /api/queue/order`
 - Posting & Stats: `POST /api/posting/run-now`, `GET /api/posts`, `GET /api/stats/summary`, `GET /api/stats/posts/{postId}`
 - Platform Connect: `GET /api/connect/youtube/start`, `GET /api/connect/youtube/callback`
 - Telegram Webhook: `POST /api/telegram/webhook`

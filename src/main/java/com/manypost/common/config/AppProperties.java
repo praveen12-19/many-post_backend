@@ -8,7 +8,8 @@ public record AppProperties(
         String timezone,
         Auth auth,
         Cors cors,
-        Security security
+        Security security,
+        Storage storage
 ) {
     public record Auth(
             String username,
@@ -22,4 +23,25 @@ public record AppProperties(
     public record Cors(List<String> allowedOrigins) {}
 
     public record Security(String tokenEncryptionKey) {}
+
+    public record Storage(
+            String provider,
+            int retentionDays,
+            Cloudinary cloudinary,
+            R2 r2
+    ) {
+        public record Cloudinary(
+                String cloudName,
+                String apiKey,
+                String apiSecret
+        ) {}
+
+        public record R2(
+                String accountId,
+                String accessKey,
+                String secretKey,
+                String bucket,
+                String publicBaseUrl
+        ) {}
+    }
 }

@@ -4,7 +4,7 @@ Many Post automates Meesho affiliate video marketing for **Nexora Collections**.
 
 ## Core Workflow
 
-1. Weekly video uploads directly to Cloudflare R2 from the admin dashboard.
+1. Weekly video uploads directly to Cloudinary (default, or optional Cloudflare R2) from the admin dashboard (max 100 MB video / 10 MB image).
 2. Backend probes video (vertical aspect ratio, <= 90s, <= 100 MB), extracts candidate frames and context frames via `ffmpeg`/`ffprobe`.
 3. Gemini generates draft product details (`productName`, `category`, `gender`, `description`).
 4. Owner reviews and approves drafts via Telegram inline buttons or the web dashboard.

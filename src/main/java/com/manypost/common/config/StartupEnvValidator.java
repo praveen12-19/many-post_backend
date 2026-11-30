@@ -43,8 +43,48 @@ public class StartupEnvValidator implements ApplicationRunner {
             errors.add("TOKEN_ENCRYPTION_KEY must be a valid base64-encoded 32-byte key");
         }
 
+        validateStorage(errors);
+
         if (!errors.isEmpty()) {
             throw new IllegalStateException("Missing or invalid required configuration: " + String.join("; ", errors));
+        }
+    }
+
+    private void validateStorage(List<String> errors) {
+        String provider = props.storage() != null && StringUtils.hasText(props.storage().provider())
+                ? props.storage().provider().trim().toLowerCase()
+                : "cloudinary";
+
+        if ("cloudinary".equals(provider)) {
+            AppProperties.Storage.Cloudinary cloudinary = props.storage() != null ? props.storage().cloudinary() : null;
+            if (cloudinary == null || !StringUtils.hasText(cloudinary.cloudName())) {
+                errors.add("CLOUDINARY_CLOUD_NAME is missing");
+            }
+            if (cloudinary == null || !StringUtils.hasText(cloudinary.apiKey())) {
+                errors.add("CLOUDINARY_API_KEY is missing");
+            }
+            if (cloudinary == null || !StringUtils.hasText(cloudinary.apiSecret())) {
+                errors.add("CLOUDINARY_API_SECRET is missing");
+            }
+        } else if ("r2".equals(provider)) {
+            AppProperties.Storage.R2 r2 = props.storage() != null ? props.storage().r2() : null;
+            if (r2 == null || !StringUtils.hasText(r2.accountId())) {
+                errors.add("R2_ACCOUNT_ID is missing");
+            }
+            if (r2 == null || !StringUtils.hasText(r2.accessKey())) {
+                errors.add("R2_ACCESS_KEY is missing");
+            }
+            if (r2 == null || !StringUtils.hasText(r2.secretKey())) {
+                errors.add("R2_SECRET_KEY is missing");
+            }
+            if (r2 == null || !StringUtils.hasText(r2.bucket())) {
+                errors.add("R2_BUCKET is missing");
+            }
+            if (r2 == null || !StringUtils.hasText(r2.publicBaseUrl())) {
+                errors.add("R2_PUBLIC_BASE_URL is missing");
+            }
+        } else {
+            errors.add("STORAGE_PROVIDER must be 'cloudinary' or 'r2'");
         }
     }
 

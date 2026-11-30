@@ -22,7 +22,8 @@ class TokenCryptoServiceTest {
                 "Asia/Kolkata",
                 null,
                 null,
-                new AppProperties.Security(encodedKey)
+                new AppProperties.Security(encodedKey),
+                null
         );
 
         TokenCryptoService service = new TokenCryptoService(props);

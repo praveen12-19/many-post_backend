@@ -1,0 +1,27 @@
+package com.manypost.video.dto;
+
+import com.manypost.common.domain.VideoStatus;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public record VideoResponse(
+        UUID id,
+        String storageKey,
+        String publicUrl,
+        String affiliateLink,
+        String note,
+        String productName,
+        String category,
+        String gender,
+        String description,
+        String imageKey,
+        String imageUrl,
+        BigDecimal imageSecond,
+        BigDecimal durationSec,
+        VideoStatus status,
+        Integer queuePosition,
+        Instant createdAt,
+        Instant approvedAt,
+        Instant postedAt
+) {}
