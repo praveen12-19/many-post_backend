@@ -4,6 +4,11 @@ import com.manypost.common.domain.VideoStatus;
 import com.manypost.common.dto.PageResponse;
 import com.manypost.common.exception.NotFoundException;
 import com.manypost.common.exception.ValidationException;
+import com.manypost.scheduler.entity.PostRunEntity;
+import com.manypost.scheduler.repository.PostRunRepository;
+import com.manypost.stats.entity.PostEntity;
+import com.manypost.stats.repository.PostRepository;
+import com.manypost.stats.repository.PostStatRepository;
 import com.manypost.storage.DirectUploadParams;
 import com.manypost.storage.StorageLimits;
 import com.manypost.storage.StorageResourceType;
@@ -22,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -36,11 +42,29 @@ public class VideoService {
     private final VideoRepository videoRepository;
     private final StorageService storageService;
     private final Clock clock;
+    private final PostRepository postRepository;
+    private final PostStatRepository postStatRepository;
+    private final PostRunRepository postRunRepository;
 
     public VideoService(VideoRepository videoRepository, StorageService storageService, Clock clock) {
+        this(videoRepository, storageService, clock, null, null, null);
+    }
+
+    @Autowired
+    public VideoService(
+            VideoRepository videoRepository,
+            StorageService storageService,
+            Clock clock,
+            PostRepository postRepository,
+            PostStatRepository postStatRepository,
+            PostRunRepository postRunRepository
+    ) {
         this.videoRepository = videoRepository;
         this.storageService = storageService;
         this.clock = clock;
+        this.postRepository = postRepository;
+        this.postStatRepository = postStatRepository;
+        this.postRunRepository = postRunRepository;
     }
 
     public UploadSignatureResponse createUploadSignature(UploadSignatureRequest request) {
@@ -168,6 +192,27 @@ public class VideoService {
         if (entity.getVideoDeletedAt() == null && StringUtils.hasText(entity.getStorageKey())) {
             storageService.delete(entity.getStorageKey(), StorageResourceType.VIDEO, true);
         }
+
+        if (postRepository != null) {
+            List<PostEntity> linkedPosts = postRepository.findByVideoId(id);
+            if (!linkedPosts.isEmpty()) {
+                if (postStatRepository != null) {
+                    List<UUID> postIds = linkedPosts.stream().map(PostEntity::getId).toList();
+                    postStatRepository.deleteByPostIdIn(postIds);
+                }
+                postRepository.deleteByVideoId(id);
+            }
+        }
+        if (postRunRepository != null) {
+            List<PostRunEntity> linkedRuns = postRunRepository.findByVideoId(id);
+            for (PostRunEntity run : linkedRuns) {
+                run.setVideoId(null);
+            }
+            if (!linkedRuns.isEmpty()) {
+                postRunRepository.saveAll(linkedRuns);
+            }
+        }
+
         videoRepository.delete(entity);
         if (wasQueued) {
             compactQueuePositions();

@@ -64,3 +64,19 @@ app:
     mode: ${TELEGRAM_MODE:polling}
     webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
     polling-enabled: ${TELEGRAM_POLLING_ENABLED:true}
+  meta:
+    app-id: ${META_APP_ID:}
+    app-secret: ${META_APP_SECRET:}
+    long-lived-token: ${META_LONG_LIVED_TOKEN:}
+    ig-user-id: ${META_IG_USER_ID:}
+    page-id: ${META_PAGE_ID:}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:}
+  scheduler:
+    enabled: ${SCHEDULER_ENABLED:true}
+  nexora:
+    sync-enabled: ${NEXORA_SYNC_ENABLED:false}
+    api-url: ${NEXORA_API_URL:}
+    api-key: ${NEXORA_API_KEY:}

@@ -44,6 +44,7 @@ public class StartupEnvValidator implements ApplicationRunner {
         }
 
         validateStorage(errors);
+        validateNexora(errors);
 
         if (!errors.isEmpty()) {
             throw new IllegalStateException("Missing or invalid required configuration: " + String.join("; ", errors));
@@ -85,6 +86,19 @@ public class StartupEnvValidator implements ApplicationRunner {
             }
         } else {
             errors.add("STORAGE_PROVIDER must be 'cloudinary' or 'r2'");
+        }
+    }
+
+    private void validateNexora(List<String> errors) {
+        AppProperties.Nexora nexora = props.nexora();
+        if (nexora == null || !nexora.syncEnabled()) {
+            return;
+        }
+        if (!StringUtils.hasText(nexora.apiUrl())) {
+            errors.add("NEXORA_API_URL is required when NEXORA_SYNC_ENABLED=true");
+        }
+        if (!StringUtils.hasText(nexora.apiKey())) {
+            errors.add("NEXORA_API_KEY is required when NEXORA_SYNC_ENABLED=true");
         }
     }
 

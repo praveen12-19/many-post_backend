@@ -10,7 +10,7 @@ Brand Handle: {{BRAND_HANDLE}}
 Return ONLY valid JSON:
 {
   "hook": "short scroll-stopping opening line",
-  "body": "1-2 short sentences about the product without inventing price/fabric/offers",
+  "body": "1-2 short sentences about the product naturally tagging @meeshoapp and @meeshocreatorclub, without inventing price/fabric/offers",
   "hashtags": ["5 to 10 relevant hashtags without # or with #"]
 }
-Do NOT include raw URLs in the text.
+Do NOT include raw URLs in the text. Naturally tag @meeshoapp and @meeshocreatorclub once inside "body".

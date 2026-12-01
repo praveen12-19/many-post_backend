@@ -72,4 +72,24 @@ class StartupEnvValidatorTest {
         );
         assertDoesNotThrow(() -> new StartupEnvValidator(validR2, env).run(null));
     }
+
+    @Test
+    void nexoraSyncEnabled_requiresApiUrlAndApiKey() {
+        MockEnvironment env = new MockEnvironment().withProperty("spring.profiles.active", "prod");
+        AppProperties missingNexora = new AppProperties(
+                "Asia/Kolkata", VALID_AUTH, null, VALID_SEC,
+                new AppProperties.Storage(
+                        "cloudinary", 2,
+                        new AppProperties.Storage.Cloudinary("cloud", "key", "secret"),
+                        null
+                ),
+                null, null, null, null, null,
+                new AppProperties.Scheduler(true),
+                new AppProperties.Nexora(true, "", "")
+        );
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                new StartupEnvValidator(missingNexora, env).run(null));
+        assertTrue(ex.getMessage().contains("NEXORA_API_URL"));
+        assertTrue(ex.getMessage().contains("NEXORA_API_KEY"));
+    }
 }

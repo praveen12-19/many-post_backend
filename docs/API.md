@@ -270,9 +270,55 @@ Receives Telegram Bot API `Update` JSON payloads when `TELEGRAM_MODE=webhook`.
 
 ---
 
-## Planned Endpoints (Remaining Phases 5–8)
-- Posting & Stats: `POST /api/posting/run-now`, `GET /api/posts`, `GET /api/stats/summary`, `GET /api/stats/posts/{postId}`
-- Platform Connect: `GET /api/connect/youtube/start`, `GET /api/connect/youtube/callback`
+## Publishing & Posts (Phase 5)
+
+### `POST /api/posting/run-now`
+
+Protected. Immediately publishes the next `APPROVED` video in the queue across enabled platforms (`INSTAGRAM`, `YOUTUBE`, `FACEBOOK`) and returns `RunNowResponse` (`videoId`, `videoStatus`, `message`, `posts`).
+
+### `GET /api/posts?page=0&size=20`
+
+Protected. Returns paginated platform publish records (`PageResponse<PostResponse>`).
+
+### `POST /api/posts/{id}/retry`
+
+Protected. Retries a `FAILED` platform post record (`PostResponse`) and updates the parent video's `POSTED` / `PARTIAL` status.
+
+---
+
+## Platform Connections & OAuth (Phase 6)
+
+### `GET /api/platforms/status`
+
+Protected. Returns connection status entries for `YOUTUBE`, `INSTAGRAM`, and `FACEBOOK` (`platform`, `connected`, `accountLabel`, `expiresAt`, `detail`).
+
+### `GET /api/connect/youtube/start?frontendOrigin=...`
+
+Protected. Generates a short-lived CSRF `state` and returns `{ "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth?..." }`.
+
+### `GET /api/connect/youtube/callback`
+
+Public callback endpoint for Google OAuth2 redirect. Validates `state`, exchanges `code` for encrypted `access_token` and `refresh_token`, fetches the YouTube channel title, and redirects (`302`) to `{frontendOrigin}/settings?youtube=connected` (or `?youtube=error`).
+
+### `DELETE /api/platforms/youtube`
+
+Protected. Removes the stored YouTube OAuth token (`204 No Content`).
+
+---
+
+## Stats & Daily Analytics Reports (Phase 7)
+
+### `GET /api/stats/summary?days=7`
+
+Protected. Returns aggregated `totalViews`, `totalLikes`, `totalComments`, `totalPublishedPosts`, per-platform stats (`YOUTUBE`, `INSTAGRAM`, `FACEBOOK`) with follower counts & deltas, `topPosts` (top 5), and daily `followerTrend` points.
+
+### `GET /api/stats/posts/{postId}`
+
+Protected. Returns latest metrics and historical `PostStat` snapshots for a single published post.
+
+### `POST /api/stats/collect`
+
+Protected. Triggers an immediate metrics and follower snapshot collection pass across recent published posts.
 
 ---
 

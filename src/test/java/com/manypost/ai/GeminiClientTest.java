@@ -64,4 +64,31 @@ class GeminiClientTest {
         GeminiClient client = new GeminiClient(RestClient.builder().build(), new ObjectMapper(), props, ms -> {});
         assertThrows(IllegalStateException.class, () -> client.generateJson("prompt", List.of()));
     }
+
+    @Test
+    void generateJson_fallsBackToGemini25FlashWhenPrimary503Exhausted() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        for (int i = 0; i < 3; i++) {
+            server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=test-key"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=test-key"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {"candidates":[{"content":{"parts":[{"text":"{\\"ok\\":true}"}]}}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        AppProperties props = new AppProperties(
+                "Asia/Kolkata", null, null, null, null, null,
+                new AppProperties.Ai("test-key", "gemini-3.8-flash"),
+                null
+        );
+        GeminiClient client = new GeminiClient(builder.build(), new ObjectMapper(), props, ms -> {});
+        assertEquals("{\"ok\":true}", client.generateJson("prompt", List.of()));
+        server.verify();
+    }
 }

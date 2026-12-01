@@ -232,11 +232,12 @@ class TelegramUpdateHandlerTest {
         @Override public StorageUploadResult upload(String folder, String publicId, Path file, StorageResourceType resourceType) {
             return new StorageUploadResult(folder + "/" + publicId, "https://cdn/" + folder + "/" + publicId + ".jpg");
         }
+        @Override public String getPublicUrl(String storageKey, StorageResourceType resourceType) { return "https://cdn/" + storageKey; }
         @Override public void download(String keyOrUrl, Path dest, StorageResourceType resourceType) {
             try { Files.writeString(dest, "img"); } catch (IOException ignored) {}
         }
         @Override public void delete(String key, StorageResourceType resourceType, boolean invalidate) {}
-        @Override public List<StorageObjectSummary> listByPrefix(String prefix, StorageResourceType resourceType) { return List.of(); }
+        @Override public List<StorageObjectSummary> listOlderThan(String prefix, Instant olderThan, StorageResourceType resourceType) { return List.of(); }
     }
 
     private static class InMemoryPostRunRepo implements PostRunRepository {
@@ -244,6 +245,7 @@ class TelegramUpdateHandlerTest {
         @Override public Optional<PostRunEntity> findFirstByOrderByCreatedAtDesc() { return Optional.ofNullable(latest); }
         @Override public boolean existsByRunDateAndSlot(LocalDate runDate, String slot) { return false; }
         @Override public Optional<PostRunEntity> findByRunDateAndSlot(LocalDate runDate, String slot) { return Optional.empty(); }
+        @Override public List<PostRunEntity> findByVideoId(UUID videoId) { return List.of(); }
         @Override public void flush() {}
         @Override public <S extends PostRunEntity> S saveAndFlush(S e) { return e; }
         @Override public <S extends PostRunEntity> List<S> saveAllAndFlush(Iterable<S> es) { return List.of(); }

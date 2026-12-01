@@ -161,6 +161,18 @@ class VideoAnalyticsServiceTest {
         @Override public List<PostEntity> findByVideoId(UUID videoId) {
             return list.stream().filter(p -> p.getVideoId().equals(videoId)).toList();
         }
+        @Override public Optional<PostEntity> findByVideoIdAndPlatform(UUID videoId, Platform platform) {
+            return list.stream().filter(p -> p.getVideoId().equals(videoId) && p.getPlatform() == platform).findFirst();
+        }
+        @Override public Page<PostEntity> findAllByOrderByPublishedAtDesc(Pageable pageable) { return Page.empty(); }
+        @Override public List<PostEntity> findByStatusAndPublishedAtAfter(PostStatus status, Instant publishedAfter) {
+            return list.stream()
+                    .filter(p -> p.getStatus() == status && p.getPublishedAt() != null && p.getPublishedAt().isAfter(publishedAfter))
+                    .toList();
+        }
+        @Override public void deleteByVideoId(UUID videoId) {
+            list.removeIf(p -> p.getVideoId().equals(videoId));
+        }
 
         @Override public <S extends PostEntity> S save(S entity) { list.add(entity); return entity; }
         @Override public void flush() {}
@@ -203,6 +215,11 @@ class VideoAnalyticsServiceTest {
                     .filter(s -> s.getPostId().equals(postId))
                     .sorted(Comparator.comparing(PostStatEntity::getCollectedAt))
                     .toList();
+        }
+
+        @Override
+        public void deleteByPostIdIn(java.util.Collection<UUID> postIds) {
+            list.removeIf(s -> postIds.contains(s.getPostId()));
         }
 
         @Override public <S extends PostStatEntity> S save(S entity) { list.add(entity); return entity; }

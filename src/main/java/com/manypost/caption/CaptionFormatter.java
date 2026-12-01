@@ -15,6 +15,7 @@ final class CaptionFormatter {
     static final int YOUTUBE_TITLE_MAX_LEN = 100;
     static final int YOUTUBE_MAX_TAGS = 5;
     static final String DISCLOSURE = "Affiliate link · #ad";
+    static final List<String> MEESHO_PARTNER_HANDLES = List.of("@meeshoapp", "@meeshocreatorclub");
 
     private CaptionFormatter() {}
 
@@ -36,22 +37,22 @@ final class CaptionFormatter {
     static GeneratedCaption formatInstagram(String hook, String body, List<String> hashtags, SettingsEntity settings) {
         String cleanHook = safeLine(hook);
         String cleanBody = safeLine(body);
+        String header = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
+                ? cleanHook + "\n\n" + cleanBody
+                : (StringUtils.hasText(cleanHook) ? cleanHook : cleanBody);
+
         String tagLine = formatHashtags(hashtags, 5, 10, settings.getBrandHandle());
-        String handle = normalizeHandle(settings.getBrandHandle());
+        String mentions = buildSocialMentions(header, settings.getBrandHandle());
 
         StringBuilder footer = new StringBuilder();
         footer.append("Link in bio to shop!");
-        if (StringUtils.hasText(handle)) {
-            footer.append("\nFeatured: ").append(handle);
+        if (StringUtils.hasText(mentions)) {
+            footer.append("\nFeatured: ").append(mentions);
         }
         footer.append("\n").append(DISCLOSURE);
         if (StringUtils.hasText(tagLine)) {
             footer.append("\n\n").append(tagLine);
         }
-
-        String header = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
-                ? cleanHook + "\n\n" + cleanBody
-                : (StringUtils.hasText(cleanHook) ? cleanHook : cleanBody);
 
         String combined = truncateWithFooter(header, footer.toString(), INSTAGRAM_MAX_LEN);
         return new GeneratedCaption(null, combined, List.of());
@@ -95,25 +96,42 @@ final class CaptionFormatter {
             VideoEntity video,
             SettingsEntity settings
     ) {
+        String cleanCaption = safeLine(rawCaption);
         String targetUrl = resolveTargetUrl(video);
-        String handle = normalizeHandle(settings.getBrandHandle());
+        String mentions = buildSocialMentions(cleanCaption, settings.getBrandHandle());
         String tagLine = formatHashtags(hashtags, 3, 6, settings.getBrandHandle());
 
         StringBuilder sb = new StringBuilder();
-        if (StringUtils.hasText(rawCaption)) {
-            sb.append(rawCaption.trim()).append("\n\n");
+        if (StringUtils.hasText(cleanCaption)) {
+            sb.append(cleanCaption).append("\n\n");
         }
         if (StringUtils.hasText(targetUrl)) {
             sb.append("Shop now: ").append(targetUrl).append("\n");
         }
-        if (StringUtils.hasText(handle)) {
-            sb.append("Brand: ").append(handle).append("\n");
+        if (StringUtils.hasText(mentions)) {
+            sb.append("Brand: ").append(mentions).append("\n");
         }
         sb.append(DISCLOSURE);
         if (StringUtils.hasText(tagLine)) {
             sb.append("\n\n").append(tagLine);
         }
         return new GeneratedCaption(null, sb.toString().trim(), List.of());
+    }
+
+    private static String buildSocialMentions(String headerText, String rawBrandHandle) {
+        String lowerHeader = headerText != null ? headerText.toLowerCase() : "";
+        Set<String> mentions = new LinkedHashSet<>();
+
+        String brand = normalizeHandle(rawBrandHandle);
+        if (StringUtils.hasText(brand) && !lowerHeader.contains(brand.toLowerCase())) {
+            mentions.add(brand);
+        }
+        for (String partner : MEESHO_PARTNER_HANDLES) {
+            if (!lowerHeader.contains(partner.toLowerCase())) {
+                mentions.add(partner);
+            }
+        }
+        return String.join(" ", mentions);
     }
 
     static String buildYouTubeTitle(String rawTitle, String fallbackProductName) {

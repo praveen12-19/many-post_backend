@@ -27,6 +27,7 @@ public class GeminiClient implements AiClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
     private static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
+    private static final String FALLBACK_MODEL = "gemini-2.5-flash";
     private static final int MAX_ATTEMPTS = 3;
 
     private final RestClient restClient;
@@ -60,12 +61,25 @@ public class GeminiClient implements AiClient {
     public String generateJson(String prompt, List<Path> imagePaths) {
         AppProperties.Ai ai = props.ai();
         String apiKey = ai != null ? ai.apiKey() : null;
-        String model = ai != null && StringUtils.hasText(ai.model()) ? ai.model().trim() : "gemini-3.8-flash";
+        String primaryModel = ai != null && StringUtils.hasText(ai.model()) ? ai.model().trim() : "gemini-3.8-flash";
         if (!StringUtils.hasText(apiKey)) {
             throw new IllegalStateException("GEMINI_API_KEY is not configured");
         }
 
         Map<String, Object> body = buildRequestBody(prompt, imagePaths);
+        try {
+            return callWithRetries(primaryModel, apiKey.trim(), body);
+        } catch (IllegalStateException primaryFailure) {
+            if (!FALLBACK_MODEL.equalsIgnoreCase(primaryModel)) {
+                log.warn("Primary Gemini model {} unavailable ({}); retrying with fallback {}",
+                        primaryModel, primaryFailure.getMessage(), FALLBACK_MODEL);
+                return callWithRetries(FALLBACK_MODEL, apiKey.trim(), body);
+            }
+            throw primaryFailure;
+        }
+    }
+
+    private String callWithRetries(String model, String apiKey, Map<String, Object> body) {
         long delayMs = 1000L;
 
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -73,7 +87,7 @@ public class GeminiClient implements AiClient {
                 String raw = restClient.post()
                         .uri(uriBuilder -> uriBuilder
                                 .path("/v1beta/models/{model}:generateContent")
-                                .queryParam("key", apiKey.trim())
+                                .queryParam("key", apiKey)
                                 .build(model))
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(body)
@@ -83,23 +97,35 @@ public class GeminiClient implements AiClient {
                 return extractJsonText(raw);
             } catch (RestClientResponseException ex) {
                 int code = ex.getStatusCode().value();
+                String reason = summarizeErrorBody(ex.getResponseBodyAsString());
                 boolean retryable = code == 429 || code >= 500;
                 if (!retryable || attempt == MAX_ATTEMPTS) {
-                    throw new IllegalStateException("Gemini API call failed with HTTP " + code, ex);
+                    throw new IllegalStateException("Gemini API call failed on " + model + " with HTTP " + code
+                            + (reason.isEmpty() ? "" : ": " + reason), ex);
                 }
-                log.warn("Gemini API returned {} on attempt {}/{}; retrying in {}ms", code, attempt, MAX_ATTEMPTS, delayMs);
+                log.warn("Gemini API ({}) returned {} on attempt {}/{}; retrying in {}ms",
+                        model, code, attempt, MAX_ATTEMPTS, delayMs);
                 sleepQuietly(delayMs);
                 delayMs *= 2;
             } catch (Exception ex) {
                 if (attempt == MAX_ATTEMPTS) {
-                    throw new IllegalStateException("Gemini API call failed after " + MAX_ATTEMPTS + " attempts", ex);
+                    throw new IllegalStateException("Gemini API call failed on " + model + " after " + MAX_ATTEMPTS + " attempts", ex);
                 }
-                log.warn("Gemini API call error on attempt {}/{}: {}; retrying in {}ms", attempt, MAX_ATTEMPTS, ex.getMessage(), delayMs);
+                log.warn("Gemini API ({}) error on attempt {}/{}: {}; retrying in {}ms",
+                        model, attempt, MAX_ATTEMPTS, ex.getMessage(), delayMs);
                 sleepQuietly(delayMs);
                 delayMs *= 2;
             }
         }
         throw new IllegalStateException("Gemini API call exhausted retries");
+    }
+
+    private String summarizeErrorBody(String body) {
+        if (!StringUtils.hasText(body)) {
+            return "";
+        }
+        String singleLine = body.replaceAll("\\s+", " ").trim();
+        return singleLine.length() > 200 ? singleLine.substring(0, 200) : singleLine;
     }
 
     private Map<String, Object> buildRequestBody(String prompt, List<Path> imagePaths) {

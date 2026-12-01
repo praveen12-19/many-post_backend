@@ -43,7 +43,7 @@ class SettingsServiceTest {
         assertEquals(3, three.postsPerDay());
         assertEquals(List.of("12:00", "16:30", "21:00"), three.postTimes());
 
-        assertThrows(ValidationException.class, () -> service.setPostsPerDay(6));
+        assertThrows(ValidationException.class, () -> service.setPostsPerDay(7));
     }
 
     @Test

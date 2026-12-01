@@ -85,8 +85,8 @@ public class SettingsService {
 
     @Transactional
     public SettingsResponse setPostsPerDay(int count) {
-        if (count < 1 || count > 5) {
-            throw new ValidationException("Posts per day must be between 1 and 5");
+        if (count < 1 || count > 6) {
+            throw new ValidationException("Posts per day must be between 1 and 6");
         }
         SettingsEntity entity = getEntity();
         List<String> newTimes = spreadTimes(count, entity.getPostTimes());
@@ -105,8 +105,8 @@ public class SettingsService {
 
     @Transactional
     public List<String> setTodayOverride(int count) {
-        if (count < 0 || count > 5) {
-            throw new ValidationException("Today's post count must be between 0 and 5");
+        if (count < 0 || count > 6) {
+            throw new ValidationException("Today's post count must be between 0 and 6");
         }
         SettingsEntity entity = getEntity();
         LocalDate todayIst = LocalDate.now(clock);

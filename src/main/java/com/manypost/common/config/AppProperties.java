@@ -2,6 +2,7 @@ package com.manypost.common.config;
 
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
@@ -12,8 +13,43 @@ public record AppProperties(
         Storage storage,
         Media media,
         Ai ai,
-        Telegram telegram
+        Telegram telegram,
+        Meta meta,
+        Google google,
+        Scheduler scheduler,
+        Nexora nexora
 ) {
+    @ConstructorBinding
+    public AppProperties {}
+
+    public AppProperties(
+            String timezone,
+            Auth auth,
+            Cors cors,
+            Security security,
+            Storage storage,
+            Media media,
+            Ai ai,
+            Telegram telegram
+    ) {
+        this(timezone, auth, cors, security, storage, media, ai, telegram, null, null, new Scheduler(true), null);
+    }
+
+    public AppProperties(
+            String timezone,
+            Auth auth,
+            Cors cors,
+            Security security,
+            Storage storage,
+            Media media,
+            Ai ai,
+            Telegram telegram,
+            Meta meta,
+            Google google,
+            Scheduler scheduler
+    ) {
+        this(timezone, auth, cors, security, storage, media, ai, telegram, meta, google, scheduler, null);
+    }
     public record Auth(
             String username,
             String passwordHash,
@@ -66,5 +102,29 @@ public record AppProperties(
             String mode,
             String webhookSecret,
             boolean pollingEnabled
+    ) {}
+
+    public record Meta(
+            String appId,
+            String appSecret,
+            String longLivedToken,
+            String igUserId,
+            String pageId
+    ) {}
+
+    public record Google(
+            String clientId,
+            String clientSecret,
+            String redirectUri
+    ) {}
+
+    public record Scheduler(
+            boolean enabled
+    ) {}
+
+    public record Nexora(
+            boolean syncEnabled,
+            String apiUrl,
+            String apiKey
     ) {}
 }

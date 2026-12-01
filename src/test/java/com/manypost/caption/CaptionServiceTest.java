@@ -41,7 +41,7 @@ class CaptionServiceTest {
                 (p, imgs) -> """
                         {
                           "hook": "Effortless style! https://spam.example.com",
-                          "body": "Great pick for daily wear.",
+                          "body": "Great pick for daily wear from @meeshoapp!",
                           "hashtags": ["kurti", "fashion", "ootd", "ethnic", "meesho"]
                         }
                         """,
@@ -53,6 +53,9 @@ class CaptionServiceTest {
         GeneratedCaption cap = service.generate(video, Platform.INSTAGRAM, settings);
         assertTrue(cap.body().contains("Link in bio"));
         assertTrue(cap.body().contains("@meesho"));
+        assertTrue(cap.body().contains("@meeshoapp"));
+        assertTrue(cap.body().contains("@meeshocreatorclub"));
+        assertEquals(1, cap.body().split("@meeshoapp", -1).length - 1);
         assertTrue(cap.body().contains("Affiliate link"));
         assertFalse(cap.body().contains("https://"));
         assertTrue(cap.body().length() <= 2200);
@@ -82,6 +85,8 @@ class CaptionServiceTest {
         assertTrue(cap.body().contains("https://nexora-collection.vercel.app/products/cotton-kurti"));
         assertFalse(cap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(cap.body().contains("@meesho"));
+        assertFalse(cap.body().contains("@meeshoapp"));
+        assertFalse(cap.body().contains("@meeshocreatorclub"));
     }
 
     @Test
@@ -98,9 +103,13 @@ class CaptionServiceTest {
         GeneratedCaption fbCap = service.generate(video, Platform.FACEBOOK, settings);
         assertTrue(fbCap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(fbCap.body().contains("@meesho"));
+        assertTrue(fbCap.body().contains("@meeshoapp"));
+        assertTrue(fbCap.body().contains("@meeshocreatorclub"));
         assertTrue(fbCap.body().contains("Affiliate link"));
 
         GeneratedCaption ytCap = service.generate(video, Platform.YOUTUBE, settings);
         assertTrue(ytCap.title().contains("#Shorts"));
+        assertFalse(ytCap.body().contains("@meeshoapp"));
+        assertFalse(ytCap.body().contains("@meeshocreatorclub"));
     }
 }
