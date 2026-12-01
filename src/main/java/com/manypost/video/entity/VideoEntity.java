@@ -1,6 +1,7 @@
 package com.manypost.video.entity;
 
 import com.manypost.common.domain.VideoStatus;
+import com.manypost.video.dto.CandidateImage;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,7 +10,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "videos")
@@ -81,6 +85,29 @@ public class VideoEntity {
 
     @Column(name = "video_deleted_at")
     private Instant videoDeletedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "candidate_images", columnDefinition = "jsonb")
+    private List<CandidateImage> candidateImages;
+
+    @Column(name = "needs_review", nullable = false)
+    private boolean needsReview = false;
+
+    public List<CandidateImage> getCandidateImages() {
+        return candidateImages;
+    }
+
+    public void setCandidateImages(List<CandidateImage> candidateImages) {
+        this.candidateImages = candidateImages;
+    }
+
+    public boolean isNeedsReview() {
+        return needsReview;
+    }
+
+    public void setNeedsReview(boolean needsReview) {
+        this.needsReview = needsReview;
+    }
 
     public UUID getId() {
         return id;

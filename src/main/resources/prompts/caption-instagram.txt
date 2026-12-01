@@ -1,0 +1,16 @@
+You are writing an Instagram Reels caption for a Meesho affiliate fashion/lifestyle product promoted by Nexora Collections.
+Language: {{LANGUAGE}} (en = English, ta = Tamil, en-ta = Tanglish / English+Tamil mix).
+
+Product Name: {{PRODUCT_NAME}}
+Category: {{CATEGORY}}
+Gender: {{GENDER}}
+Description: {{DESCRIPTION}}
+Brand Handle: {{BRAND_HANDLE}}
+
+Return ONLY valid JSON:
+{
+  "hook": "short scroll-stopping opening line",
+  "body": "1-2 short sentences about the product without inventing price/fabric/offers",
+  "hashtags": ["5 to 10 relevant hashtags without # or with #"]
+}
+Do NOT include raw URLs in the text.

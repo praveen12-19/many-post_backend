@@ -1,0 +1,51 @@
+package com.manypost.caption;
+
+import com.manypost.common.domain.Platform;
+import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.video.entity.VideoEntity;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+@Service
+public class TemplateCaptionService implements CaptionService {
+
+    @Override
+    public GeneratedCaption generate(VideoEntity video, Platform platform, SettingsEntity settings) {
+        String name = StringUtils.hasText(video.getProductName()) ? video.getProductName().trim() : "Featured Find";
+        String desc = StringUtils.hasText(video.getDescription())
+                ? video.getDescription().trim()
+                : "Check out this new pick from Nexora Collections.";
+
+        List<String> baseTags = List.of(
+                "#NexoraCollections",
+                "#MeeshoFinds",
+                "#Trending",
+                "#ShopNow",
+                "#StyleFinds"
+        );
+
+        return switch (platform) {
+            case INSTAGRAM -> CaptionFormatter.formatInstagram(
+                    "New pick: " + name,
+                    desc,
+                    baseTags,
+                    settings
+            );
+            case YOUTUBE -> CaptionFormatter.formatYouTube(
+                    name,
+                    desc,
+                    List.of("Nexora Collections", "Meesho Finds", name, "Shorts"),
+                    baseTags,
+                    video,
+                    settings
+            );
+            case FACEBOOK -> CaptionFormatter.formatFacebook(
+                    name + " — " + desc,
+                    baseTags,
+                    video,
+                    settings
+            );
+        };
+    }
+}

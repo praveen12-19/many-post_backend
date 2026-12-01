@@ -36,7 +36,10 @@ class StorageCleanupJobTest {
         Clock clock = Clock.fixed(now, ZoneId.of("UTC"));
         AppProperties props = new AppProperties(
                 "Asia/Kolkata", null, null, null,
-                new AppProperties.Storage("cloudinary", 2, null, null)
+                new AppProperties.Storage("cloudinary", 2, null, null),
+                null,
+                null,
+                null
         );
 
         RecordingStorageService storageService = new RecordingStorageService(now);
@@ -112,6 +115,41 @@ class StorageCleanupJobTest {
                     .filter(v -> v.getStatus() == status && v.getPostedAt() != null
                             && v.getPostedAt().isBefore(cutoff) && v.getVideoDeletedAt() == null)
                     .toList();
+        }
+
+        @Override
+        public Page<VideoEntity> findByStatusOrderByCreatedAtDesc(VideoStatus status, Pageable pageable) {
+            return Page.empty();
+        }
+
+        @Override
+        public Page<VideoEntity> findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status, Pageable pageable) {
+            return Page.empty();
+        }
+
+        @Override
+        public List<VideoEntity> findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status) {
+            return List.of();
+        }
+
+        @Override
+        public java.util.Optional<VideoEntity> findFirstByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<VideoEntity> findFirstByStatusOrderByCreatedAtAsc(VideoStatus status) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public long countByStatus(VideoStatus status) {
+            return 0;
+        }
+
+        @Override
+        public Page<VideoEntity> findAllByOrderByCreatedAtDesc(Pageable pageable) {
+            return Page.empty();
         }
 
         @Override

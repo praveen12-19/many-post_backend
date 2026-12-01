@@ -26,13 +26,19 @@ class StartupEnvValidatorTest {
                         "cloudinary", 2,
                         new AppProperties.Storage.Cloudinary("cloud", "key", "secret"),
                         null
-                )
+                ),
+                null,
+                null,
+                null
         );
         assertDoesNotThrow(() -> new StartupEnvValidator(validProps, env).run(null));
 
         AppProperties missingCloudinary = new AppProperties(
                 "Asia/Kolkata", VALID_AUTH, null, VALID_SEC,
-                new AppProperties.Storage("cloudinary", 2, null, null)
+                new AppProperties.Storage("cloudinary", 2, null, null),
+                null,
+                null,
+                null
         );
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 new StartupEnvValidator(missingCloudinary, env).run(null));
@@ -45,7 +51,10 @@ class StartupEnvValidatorTest {
 
         AppProperties missingR2 = new AppProperties(
                 "Asia/Kolkata", VALID_AUTH, null, VALID_SEC,
-                new AppProperties.Storage("r2", 2, null, null)
+                new AppProperties.Storage("r2", 2, null, null),
+                null,
+                null,
+                null
         );
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 new StartupEnvValidator(missingR2, env).run(null));
@@ -56,7 +65,10 @@ class StartupEnvValidatorTest {
                 new AppProperties.Storage(
                         "r2", 2, null,
                         new AppProperties.Storage.R2("acc", "ak", "sk", "bucket", "https://cdn.example.com")
-                )
+                ),
+                null,
+                null,
+                null
         );
         assertDoesNotThrow(() -> new StartupEnvValidator(validR2, env).run(null));
     }

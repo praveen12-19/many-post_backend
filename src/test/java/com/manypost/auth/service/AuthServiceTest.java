@@ -32,6 +32,9 @@ class AuthServiceTest {
                 new AppProperties.Auth("admin", "$2a$10$hashedpw", "01234567890123456789012345678901", 12, 3, 15),
                 null,
                 null,
+                null,
+                null,
+                null,
                 null
         );
         rateLimiter = new LoginRateLimiter(props, Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneId.of("UTC")));

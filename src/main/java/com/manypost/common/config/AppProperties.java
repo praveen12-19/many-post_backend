@@ -9,7 +9,10 @@ public record AppProperties(
         Auth auth,
         Cors cors,
         Security security,
-        Storage storage
+        Storage storage,
+        Media media,
+        Ai ai,
+        Telegram telegram
 ) {
     public record Auth(
             String username,
@@ -44,4 +47,24 @@ public record AppProperties(
                 String publicBaseUrl
         ) {}
     }
+
+    public record Media(
+            String ffmpegPath,
+            String ffprobePath,
+            int timeoutSeconds,
+            boolean processingEnabled
+    ) {}
+
+    public record Ai(
+            String apiKey,
+            String model
+    ) {}
+
+    public record Telegram(
+            String botToken,
+            String ownerChatId,
+            String mode,
+            String webhookSecret,
+            boolean pollingEnabled
+    ) {}
 }

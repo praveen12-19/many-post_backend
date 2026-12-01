@@ -23,6 +23,9 @@ class TokenCryptoServiceTest {
                 null,
                 null,
                 new AppProperties.Security(encodedKey),
+                null,
+                null,
+                null,
                 null
         );
 

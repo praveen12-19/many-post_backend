@@ -32,7 +32,10 @@ class CloudinaryStorageServiceTest {
                         2,
                         new AppProperties.Storage.Cloudinary("demo-cloud", "demo-key", "super-secret-value"),
                         null
-                )
+                ),
+                null,
+                null,
+                null
         );
         cloudinary = new Cloudinary(ObjectUtils.asMap(
                 "cloud_name", "demo-cloud",

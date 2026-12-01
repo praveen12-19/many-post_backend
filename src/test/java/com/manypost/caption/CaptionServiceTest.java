@@ -1,0 +1,106 @@
+package com.manypost.caption;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.manypost.ai.PromptTemplateLoader;
+import com.manypost.common.domain.Platform;
+import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.video.entity.VideoEntity;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CaptionServiceTest {
+
+    private PromptTemplateLoader loader;
+    private SettingsEntity settings;
+    private VideoEntity video;
+
+    @BeforeEach
+    void setUp() {
+        loader = new PromptTemplateLoader();
+        loader.loadAll();
+
+        settings = new SettingsEntity();
+        settings.setBrandHandle("meesho");
+        settings.setCaptionLanguage("en");
+
+        video = new VideoEntity();
+        video.setProductName("Cotton Kurti Set");
+        video.setCategory("Kurtis");
+        video.setGender("Women");
+        video.setDescription("Printed everyday kurti set.");
+        video.setAffiliateLink("https://meesho.com/kurti-123");
+    }
+
+    @Test
+    void instagramCaption_containsLinkInBioBrandAndDisclosure_andNeverRawUrl() {
+        GeminiCaptionService gemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "hook": "Effortless style! https://spam.example.com",
+                          "body": "Great pick for daily wear.",
+                          "hashtags": ["kurti", "fashion", "ootd", "ethnic", "meesho"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService service = new CompositeCaptionService(gemini, new TemplateCaptionService());
+
+        GeneratedCaption cap = service.generate(video, Platform.INSTAGRAM, settings);
+        assertTrue(cap.body().contains("Link in bio"));
+        assertTrue(cap.body().contains("@meesho"));
+        assertTrue(cap.body().contains("Affiliate link"));
+        assertFalse(cap.body().contains("https://"));
+        assertTrue(cap.body().length() <= 2200);
+    }
+
+    @Test
+    void youtubeCaption_usesWebsiteProductUrlWhenPresentAndIncludesShorts() {
+        video.setWebsiteProductUrl("https://nexora-collection.vercel.app/products/cotton-kurti");
+        GeminiCaptionService gemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "title": "Stunning Everyday Cotton Kurti Set",
+                          "description": "See this printed kurti set in action.",
+                          "tags": ["t1", "t2", "t3", "t4", "t5", "t6"],
+                          "hashtags": ["Kurti", "Meesho", "Shorts"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService service = new CompositeCaptionService(gemini, new TemplateCaptionService());
+
+        GeneratedCaption cap = service.generate(video, Platform.YOUTUBE, settings);
+        assertTrue(cap.title().contains("#Shorts"));
+        assertTrue(cap.title().length() <= 100);
+        assertEquals(5, cap.tags().size());
+        assertTrue(cap.body().contains("https://nexora-collection.vercel.app/products/cotton-kurti"));
+        assertFalse(cap.body().contains("https://meesho.com/kurti-123"));
+        assertTrue(cap.body().contains("@meesho"));
+    }
+
+    @Test
+    void compositeCaption_fallsBackToTemplateWhenGeminiFails() {
+        GeminiCaptionService failingGemini = new GeminiCaptionService(
+                (p, imgs) -> {
+                    throw new RuntimeException("429 rate limited");
+                },
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService service = new CompositeCaptionService(failingGemini, new TemplateCaptionService());
+
+        GeneratedCaption fbCap = service.generate(video, Platform.FACEBOOK, settings);
+        assertTrue(fbCap.body().contains("https://meesho.com/kurti-123"));
+        assertTrue(fbCap.body().contains("@meesho"));
+        assertTrue(fbCap.body().contains("Affiliate link"));
+
+        GeneratedCaption ytCap = service.generate(video, Platform.YOUTUBE, settings);
+        assertTrue(ytCap.title().contains("#Shorts"));
+    }
+}

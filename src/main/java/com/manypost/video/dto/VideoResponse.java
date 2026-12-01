@@ -3,6 +3,7 @@ package com.manypost.video.dto;
 import com.manypost.common.domain.VideoStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record VideoResponse(
@@ -21,6 +22,9 @@ public record VideoResponse(
         BigDecimal durationSec,
         VideoStatus status,
         Integer queuePosition,
+        boolean needsReview,
+        String errorMessage,
+        List<CandidateImage> candidateImages,
         Instant createdAt,
         Instant approvedAt,
         Instant postedAt

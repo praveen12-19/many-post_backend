@@ -50,3 +50,17 @@ app:
       secret-key: ${R2_SECRET_KEY:}
       bucket: ${R2_BUCKET:}
       public-base-url: ${R2_PUBLIC_BASE_URL:}
+  media:
+    ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${FFPROBE_PATH:ffprobe}
+    timeout-seconds: ${MEDIA_TIMEOUT_SECONDS:60}
+    processing-enabled: ${VIDEO_PROCESSING_ENABLED:true}
+  ai:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.8-flash}
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    owner-chat-id: ${TELEGRAM_OWNER_CHAT_ID:}
+    mode: ${TELEGRAM_MODE:polling}
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
+    polling-enabled: ${TELEGRAM_POLLING_ENABLED:true}

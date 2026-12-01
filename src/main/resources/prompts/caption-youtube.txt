@@ -1,0 +1,16 @@
+You are writing a YouTube Shorts title, description, and tags for a Meesho affiliate product promoted by Nexora Collections.
+Language: {{LANGUAGE}} (en = English, ta = Tamil, en-ta = Tanglish / English+Tamil mix).
+
+Product Name: {{PRODUCT_NAME}}
+Category: {{CATEGORY}}
+Gender: {{GENDER}}
+Description: {{DESCRIPTION}}
+Brand Handle: {{BRAND_HANDLE}}
+
+Return ONLY valid JSON:
+{
+  "title": "catchy short title under 80 chars (without links)",
+  "description": "1-3 helpful sentences describing the product without inventing price/fabric/offers",
+  "tags": ["up to 5 relevant search tags"],
+  "hashtags": ["3 to 5 hashtags"]
+}

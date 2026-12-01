@@ -198,14 +198,81 @@ Response `201 Created`:
 }
 ```
 
+### `GET /api/videos?status=&page=0&size=20`
+
+Lists videos ordered by `createdAt` descending. Optional `status` filter (`VideoStatus`).
+
+Response `200 OK`:
+```json
+{
+  "items": [ ... ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+### `GET /api/videos/{id}`
+
+Returns a single `VideoResponse`.
+
+### `GET /api/videos/{id}/analytics`
+
+Returns analytical status and metrics (`views`, `likes`, `comments`, `shares`, `saves`, `subscribersGained`, and time-series `history`) across all 3 platforms (`YOUTUBE`, `INSTAGRAM`, `FACEBOOK`) for the specified video.
+
+### `POST /api/videos/{id}/skip`
+
+Marks an `APPROVED` queued video as `SKIPPED`, clears its `queuePosition`, and compacts remaining queue positions.
+
+### `PUT /api/queue/order`
+
+Reorders all `APPROVED` queued videos. Request body:
+```json
+{
+  "orderedIds": ["uuid-1", "uuid-2"]
+}
+```
+Returns the reordered `VideoResponse[]`.
+
+### `PUT /api/videos/{id}`
+
+Updates editable draft fields (`productName`, `category`, `gender`, `description`, `affiliateLink`, `note`, `imageSecond`) on a `DRAFT` video.
+
+### `POST /api/videos/{id}/approve`
+
+Optional body `{ "imageSecond": 2.0 }`. Promotes the selected thumbnail to `products/`, cleans up `tmp/` frames, assigns `queuePosition`, and sets status to `APPROVED`.
+
+### `POST /api/videos/{id}/reject`
+
+Marks a `DRAFT` or `FAILED` video as `REJECTED` and deletes its stored video and temporary frames.
+
+### `POST /api/videos/{id}/regenerate`
+
+Re-runs AI product detail extraction on a `DRAFT` or `FAILED` video.
+
+### `DELETE /api/videos/{id}`
+
+Deletes the video from storage (if not yet deleted) and removes the record (`204 No Content`).
+
 ---
 
-## Planned Endpoints (Remaining Phases 2–8)
+## Telegram Bot & Webhook (Phase 4)
 
-- Videos & Queue: `GET /api/videos`, `GET /api/videos/{id}`, `PUT /api/videos/{id}`, `POST /api/videos/{id}/approve`, `POST /api/videos/{id}/reject`, `POST /api/videos/{id}/skip`, `POST /api/videos/{id}/regenerate`, `DELETE /api/videos/{id}`, `PUT /api/queue/order`
+### `POST /api/telegram/webhook`
+
+Receives Telegram Bot API `Update` JSON payloads when `TELEGRAM_MODE=webhook`.
+
+- Header (optional unless `TELEGRAM_WEBHOOK_SECRET` is configured): `X-Telegram-Bot-Api-Secret-Token`
+- Security: validates secret token in constant time (returns `403 Forbidden` on mismatch) and ignores any message or callback query whose `chat.id` does not match `TELEGRAM_OWNER_CHAT_ID`.
+- Supported owner commands: `/start`, `/help`, `/posts N`, `/times HH:MM ...`, `/today N`, `/queue`, `/pause`, `/resume`, `/skip`, `/postnow`, `/report`, `/brand @handle`, `/status`.
+- Supported draft inline button callbacks: `draft:img:{1|2|3}:{videoId}`, `draft:approve:{videoId}`, `draft:reject:{videoId}`.
+
+---
+
+## Planned Endpoints (Remaining Phases 5–8)
 - Posting & Stats: `POST /api/posting/run-now`, `GET /api/posts`, `GET /api/stats/summary`, `GET /api/stats/posts/{postId}`
 - Platform Connect: `GET /api/connect/youtube/start`, `GET /api/connect/youtube/callback`
-- Telegram Webhook: `POST /api/telegram/webhook`
 
 ---
 

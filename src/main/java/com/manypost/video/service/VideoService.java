@@ -1,6 +1,8 @@
 package com.manypost.video.service;
 
 import com.manypost.common.domain.VideoStatus;
+import com.manypost.common.dto.PageResponse;
+import com.manypost.common.exception.NotFoundException;
 import com.manypost.common.exception.ValidationException;
 import com.manypost.storage.DirectUploadParams;
 import com.manypost.storage.StorageLimits;
@@ -13,7 +15,15 @@ import com.manypost.video.dto.VideoResponse;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
 import java.time.Clock;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -80,7 +90,103 @@ public class VideoService {
         return toResponse(saved);
     }
 
-    private VideoResponse toResponse(VideoEntity entity) {
+    @Transactional(readOnly = true)
+    public PageResponse<VideoResponse> listVideos(VideoStatus status, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(100, size));
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+
+        Page<VideoEntity> result;
+        if (status == VideoStatus.APPROVED) {
+            result = videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED, pageable);
+        } else if (status != null) {
+            result = videoRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
+        } else {
+            result = videoRepository.findAllByOrderByCreatedAtDesc(pageable);
+        }
+
+        return PageResponse.from(result.map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public VideoResponse getVideo(UUID id) {
+        VideoEntity entity = videoRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Video not found: " + id));
+        return toResponse(entity);
+    }
+
+    @Transactional
+    public VideoResponse skipVideo(UUID id) {
+        VideoEntity entity = videoRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Video not found: " + id));
+        if (entity.getStatus() != VideoStatus.APPROVED) {
+            throw new ValidationException("Only APPROVED queued videos can be skipped");
+        }
+        entity.setStatus(VideoStatus.SKIPPED);
+        entity.setQueuePosition(null);
+        VideoEntity saved = videoRepository.save(entity);
+        compactQueuePositions();
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public List<VideoResponse> reorderQueue(List<UUID> orderedIds) {
+        if (orderedIds == null || orderedIds.isEmpty()) {
+            throw new ValidationException("orderedIds cannot be empty");
+        }
+        Set<UUID> uniqueIds = new HashSet<>(orderedIds);
+        if (uniqueIds.size() != orderedIds.size()) {
+            throw new ValidationException("orderedIds contains duplicate entries");
+        }
+
+        List<VideoEntity> approved = videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
+        Map<UUID, VideoEntity> approvedMap = approved.stream()
+                .collect(Collectors.toMap(VideoEntity::getId, Function.identity()));
+
+        if (orderedIds.size() != approvedMap.size() || !approvedMap.keySet().equals(uniqueIds)) {
+            throw new ValidationException("orderedIds must match all APPROVED videos currently in the queue");
+        }
+
+        for (int i = 0; i < orderedIds.size(); i++) {
+            VideoEntity video = approvedMap.get(orderedIds.get(i));
+            video.setQueuePosition(i + 1);
+            videoRepository.save(video);
+        }
+
+        return orderedIds.stream()
+                .map(approvedMap::get)
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public void deleteVideo(UUID id) {
+        VideoEntity entity = videoRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Video not found: " + id));
+
+        boolean wasQueued = entity.getStatus() == VideoStatus.APPROVED;
+        if (entity.getVideoDeletedAt() == null && StringUtils.hasText(entity.getStorageKey())) {
+            storageService.delete(entity.getStorageKey(), StorageResourceType.VIDEO, true);
+        }
+        videoRepository.delete(entity);
+        if (wasQueued) {
+            compactQueuePositions();
+        }
+    }
+
+    private void compactQueuePositions() {
+        List<VideoEntity> remaining = videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
+        for (int i = 0; i < remaining.size(); i++) {
+            VideoEntity item = remaining.get(i);
+            int expected = i + 1;
+            if (!Integer.valueOf(expected).equals(item.getQueuePosition())) {
+                item.setQueuePosition(expected);
+                videoRepository.save(item);
+            }
+        }
+    }
+
+    public VideoResponse toResponse(VideoEntity entity) {
         return new VideoResponse(
                 entity.getId(),
                 entity.getStorageKey(),
@@ -97,6 +203,9 @@ public class VideoService {
                 entity.getDurationSec(),
                 entity.getStatus(),
                 entity.getQueuePosition(),
+                entity.isNeedsReview(),
+                entity.getErrorMessage(),
+                entity.getCandidateImages(),
                 entity.getCreatedAt(),
                 entity.getApprovedAt(),
                 entity.getPostedAt()

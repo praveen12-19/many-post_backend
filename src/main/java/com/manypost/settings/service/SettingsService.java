@@ -83,6 +83,103 @@ public class SettingsService {
         return toResponse(settingsRepository.save(entity));
     }
 
+    @Transactional
+    public SettingsResponse setPostsPerDay(int count) {
+        if (count < 1 || count > 5) {
+            throw new ValidationException("Posts per day must be between 1 and 5");
+        }
+        SettingsEntity entity = getEntity();
+        List<String> newTimes = spreadTimes(count, entity.getPostTimes());
+        entity.setPostsPerDay(count);
+        entity.setPostTimes(newTimes);
+        return toResponse(settingsRepository.save(entity));
+    }
+
+    @Transactional
+    public SettingsResponse setPostTimes(List<String> rawTimes) {
+        SettingsEntity entity = getEntity();
+        List<String> normalized = validateAndSortTimes(entity.getPostsPerDay(), rawTimes);
+        entity.setPostTimes(normalized);
+        return toResponse(settingsRepository.save(entity));
+    }
+
+    @Transactional
+    public List<String> setTodayOverride(int count) {
+        if (count < 0 || count > 5) {
+            throw new ValidationException("Today's post count must be between 0 and 5");
+        }
+        SettingsEntity entity = getEntity();
+        LocalDate todayIst = LocalDate.now(clock);
+        LocalTime nowIst = LocalTime.now(clock);
+        entity.setTodayOverride(count);
+        entity.setTodayOverrideDate(todayIst);
+        SettingsEntity saved = settingsRepository.save(entity);
+        return computeTodaySlots(saved, todayIst, nowIst);
+    }
+
+    @Transactional
+    public SettingsResponse setBrandHandle(String brandHandle) {
+        SettingsEntity entity = getEntity();
+        entity.setBrandHandle(brandHandle == null || brandHandle.isBlank() ? null : brandHandle.trim());
+        return toResponse(settingsRepository.save(entity));
+    }
+
+    public List<String> computeTodaySlots(SettingsEntity entity, LocalDate todayIst, LocalTime nowIst) {
+        List<String> configured = entity.getPostTimes() == null ? List.of() : entity.getPostTimes();
+        boolean overrideActive = entity.getTodayOverride() != null && todayIst.equals(entity.getTodayOverrideDate());
+        if (!overrideActive) {
+            return configured;
+        }
+        int target = entity.getTodayOverride();
+        if (target <= 0) {
+            return List.of();
+        }
+        if (target == configured.size()) {
+            return configured;
+        }
+        if (target < configured.size()) {
+            return configured.stream()
+                    .map(t -> LocalTime.parse(t.trim()))
+                    .sorted()
+                    .filter(t -> !t.isBefore(nowIst))
+                    .limit(target)
+                    .map(t -> t.format(TIME_FORMATTER))
+                    .toList();
+        }
+        return spreadTimes(target, configured);
+    }
+
+    private List<String> spreadTimes(int count, List<String> existingTimes) {
+        if (count == 1) {
+            if (existingTimes != null && !existingTimes.isEmpty()) {
+                return List.of(validateTimeFormat(existingTimes.getFirst(), "postTimes").format(TIME_FORMATTER));
+            }
+            return List.of("19:00");
+        }
+
+        LocalTime start = LocalTime.of(12, 0);
+        LocalTime end = LocalTime.of(21, 0);
+        if (existingTimes != null && existingTimes.size() >= 2) {
+            List<LocalTime> parsed = existingTimes.stream()
+                    .map(t -> validateTimeFormat(t, "postTimes"))
+                    .sorted()
+                    .toList();
+            long spanMinutes = ChronoUnit.MINUTES.between(parsed.getFirst(), parsed.getLast());
+            if (spanMinutes >= (long) (count - 1) * 90L) {
+                start = parsed.getFirst();
+                end = parsed.getLast();
+            }
+        }
+
+        long totalMinutes = ChronoUnit.MINUTES.between(start, end);
+        List<String> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long offset = Math.round((double) totalMinutes * i / (count - 1));
+            result.add(start.plusMinutes(offset).format(TIME_FORMATTER));
+        }
+        return validateAndSortTimes(count, result);
+    }
+
     public List<String> validateAndSortTimes(int postsPerDay, List<String> postTimes) {
         if (postTimes == null || postTimes.isEmpty()) {
             throw new ValidationException("postTimes cannot be empty");

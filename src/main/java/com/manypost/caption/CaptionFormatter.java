@@ -1,0 +1,196 @@
+package com.manypost.caption;
+
+import com.manypost.common.domain.Platform;
+import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.video.entity.VideoEntity;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.util.StringUtils;
+
+final class CaptionFormatter {
+
+    static final int INSTAGRAM_MAX_LEN = 2200;
+    static final int YOUTUBE_TITLE_MAX_LEN = 100;
+    static final int YOUTUBE_MAX_TAGS = 5;
+    static final String DISCLOSURE = "Affiliate link · #ad";
+
+    private CaptionFormatter() {}
+
+    static String resolveTargetUrl(VideoEntity video) {
+        if (StringUtils.hasText(video.getWebsiteProductUrl())) {
+            return video.getWebsiteProductUrl().trim();
+        }
+        return video.getAffiliateLink() != null ? video.getAffiliateLink().trim() : "";
+    }
+
+    static String normalizeHandle(String rawHandle) {
+        if (!StringUtils.hasText(rawHandle)) {
+            return "";
+        }
+        String trimmed = rawHandle.trim();
+        return trimmed.startsWith("@") ? trimmed : "@" + trimmed;
+    }
+
+    static GeneratedCaption formatInstagram(String hook, String body, List<String> hashtags, SettingsEntity settings) {
+        String cleanHook = safeLine(hook);
+        String cleanBody = safeLine(body);
+        String tagLine = formatHashtags(hashtags, 5, 10, settings.getBrandHandle());
+        String handle = normalizeHandle(settings.getBrandHandle());
+
+        StringBuilder footer = new StringBuilder();
+        footer.append("Link in bio to shop!");
+        if (StringUtils.hasText(handle)) {
+            footer.append("\nFeatured: ").append(handle);
+        }
+        footer.append("\n").append(DISCLOSURE);
+        if (StringUtils.hasText(tagLine)) {
+            footer.append("\n\n").append(tagLine);
+        }
+
+        String header = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
+                ? cleanHook + "\n\n" + cleanBody
+                : (StringUtils.hasText(cleanHook) ? cleanHook : cleanBody);
+
+        String combined = truncateWithFooter(header, footer.toString(), INSTAGRAM_MAX_LEN);
+        return new GeneratedCaption(null, combined, List.of());
+    }
+
+    static GeneratedCaption formatYouTube(
+            String rawTitle,
+            String rawDescription,
+            List<String> rawTags,
+            List<String> hashtags,
+            VideoEntity video,
+            SettingsEntity settings
+    ) {
+        String title = buildYouTubeTitle(rawTitle, video.getProductName());
+        String targetUrl = resolveTargetUrl(video);
+        String handle = normalizeHandle(settings.getBrandHandle());
+        String tagLine = formatHashtags(hashtags, 3, 5, settings.getBrandHandle());
+
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(rawDescription)) {
+            sb.append(rawDescription.trim()).append("\n\n");
+        }
+        if (StringUtils.hasText(targetUrl)) {
+            sb.append("Shop here: ").append(targetUrl).append("\n");
+        }
+        if (StringUtils.hasText(handle)) {
+            sb.append("Source: ").append(handle).append("\n");
+        }
+        sb.append(DISCLOSURE);
+        if (StringUtils.hasText(tagLine)) {
+            sb.append("\n\n").append(tagLine);
+        }
+
+        List<String> cleanTags = normalizeTags(rawTags, YOUTUBE_MAX_TAGS);
+        return new GeneratedCaption(title, sb.toString().trim(), cleanTags);
+    }
+
+    static GeneratedCaption formatFacebook(
+            String rawCaption,
+            List<String> hashtags,
+            VideoEntity video,
+            SettingsEntity settings
+    ) {
+        String targetUrl = resolveTargetUrl(video);
+        String handle = normalizeHandle(settings.getBrandHandle());
+        String tagLine = formatHashtags(hashtags, 3, 6, settings.getBrandHandle());
+
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(rawCaption)) {
+            sb.append(rawCaption.trim()).append("\n\n");
+        }
+        if (StringUtils.hasText(targetUrl)) {
+            sb.append("Shop now: ").append(targetUrl).append("\n");
+        }
+        if (StringUtils.hasText(handle)) {
+            sb.append("Brand: ").append(handle).append("\n");
+        }
+        sb.append(DISCLOSURE);
+        if (StringUtils.hasText(tagLine)) {
+            sb.append("\n\n").append(tagLine);
+        }
+        return new GeneratedCaption(null, sb.toString().trim(), List.of());
+    }
+
+    static String buildYouTubeTitle(String rawTitle, String fallbackProductName) {
+        String base = StringUtils.hasText(rawTitle)
+                ? rawTitle.trim()
+                : (StringUtils.hasText(fallbackProductName) ? fallbackProductName.trim() : "Trending Find");
+        base = base.replaceAll("https?://\\S+", "").trim();
+        if (!base.toLowerCase().contains("#shorts")) {
+            String suffix = " #Shorts";
+            int maxBase = YOUTUBE_TITLE_MAX_LEN - suffix.length();
+            if (base.length() > maxBase) {
+                base = base.substring(0, maxBase).trim();
+            }
+            return base + suffix;
+        }
+        if (base.length() > YOUTUBE_TITLE_MAX_LEN) {
+            int idx = base.toLowerCase().indexOf("#shorts");
+            if (idx + 7 > YOUTUBE_TITLE_MAX_LEN) {
+                String stripped = base.replaceAll("(?i)#shorts", "").trim();
+                int maxBase = YOUTUBE_TITLE_MAX_LEN - 8;
+                return (stripped.length() > maxBase ? stripped.substring(0, maxBase).trim() : stripped) + " #Shorts";
+            }
+            return base.substring(0, YOUTUBE_TITLE_MAX_LEN).trim();
+        }
+        return base;
+    }
+
+    private static List<String> normalizeTags(List<String> rawTags, int max) {
+        Set<String> tags = new LinkedHashSet<>();
+        if (rawTags != null) {
+            for (String t : rawTags) {
+                if (StringUtils.hasText(t)) {
+                    String clean = t.trim().replaceFirst("^#+", "");
+                    if (!clean.isEmpty()) {
+                        tags.add(clean);
+                    }
+                }
+                if (tags.size() >= max) break;
+            }
+        }
+        return new ArrayList<>(tags);
+    }
+
+    private static String formatHashtags(List<String> raw, int minCount, int maxCount, String brandHandle) {
+        Set<String> tags = new LinkedHashSet<>();
+        if (raw != null) {
+            for (String item : raw) {
+                if (StringUtils.hasText(item)) {
+                    String clean = item.trim().replaceAll("\\s+", "");
+                    if (!clean.startsWith("#")) clean = "#" + clean;
+                    if (clean.length() > 1) tags.add(clean);
+                }
+                if (tags.size() >= maxCount) break;
+            }
+        }
+        List<String> defaults = List.of("#NexoraCollections", "#MeeshoFinds", "#TrendingNow", "#StyleInspo", "#FashionFinds");
+        for (String def : defaults) {
+            if (tags.size() >= minCount) break;
+            tags.add(def);
+        }
+        return String.join(" ", tags);
+    }
+
+    private static String safeLine(String raw) {
+        if (!StringUtils.hasText(raw)) return "";
+        return raw.replaceAll("https?://\\S+", "").trim();
+    }
+
+    private static String truncateWithFooter(String header, String footer, int maxLen) {
+        String sep = StringUtils.hasText(header) ? "\n\n" : "";
+        int allowedHeader = maxLen - footer.length() - sep.length();
+        if (allowedHeader <= 0) {
+            return footer.length() > maxLen ? footer.substring(0, maxLen) : footer;
+        }
+        String clippedHeader = header.length() > allowedHeader
+                ? header.substring(0, Math.max(0, allowedHeader - 3)).trim() + "..."
+                : header;
+        return StringUtils.hasText(clippedHeader) ? clippedHeader + sep + footer : footer;
+    }
+}

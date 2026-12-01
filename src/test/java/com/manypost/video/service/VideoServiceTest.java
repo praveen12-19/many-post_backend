@@ -2,10 +2,13 @@ package com.manypost.video.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.manypost.common.domain.VideoStatus;
+import com.manypost.common.dto.PageResponse;
+import com.manypost.common.exception.NotFoundException;
 import com.manypost.common.exception.ValidationException;
 import com.manypost.storage.DirectUploadParams;
 import com.manypost.storage.StorageLimits;
@@ -23,6 +26,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.FluentQuery;
@@ -119,23 +125,71 @@ class VideoServiceTest {
                 )));
     }
 
+    @Test
+    void listGetAndDeleteVideos_manageStoredVideos() {
+        VideoResponse v1 = videoService.registerVideo(new RegisterVideoRequest(
+                "videos/vid-a", null, "https://meesho.com/1", "Note 1", null
+        ));
+        VideoResponse v2 = videoService.registerVideo(new RegisterVideoRequest(
+                "videos/vid-b", null, "https://meesho.com/2", null, null
+        ));
+
+        PageResponse<VideoResponse> all = videoService.listVideos(null, 0, 20);
+        assertEquals(2, all.totalElements());
+        assertEquals(v2.id(), videoService.getVideo(v2.id()).id());
+
+        videoService.deleteVideo(v1.id());
+        assertEquals(1, videoRepository.store.size());
+        assertTrue(storageService.deletedKeys.contains("videos/vid-a"));
+        assertThrows(NotFoundException.class, () -> videoService.getVideo(v1.id()));
+    }
+
+    @Test
+    void queueOrderingAndSkip_maintainContiguousPositions() {
+        VideoEntity a = queuedEntity("videos/q1", 1);
+        VideoEntity b = queuedEntity("videos/q2", 2);
+        VideoEntity c = queuedEntity("videos/q3", 3);
+        videoRepository.save(a);
+        videoRepository.save(b);
+        videoRepository.save(c);
+
+        List<VideoResponse> reordered = videoService.reorderQueue(List.of(c.getId(), a.getId(), b.getId()));
+        assertEquals(List.of(c.getId(), a.getId(), b.getId()), reordered.stream().map(VideoResponse::id).toList());
+        assertEquals(1, videoRepository.findById(c.getId()).orElseThrow().getQueuePosition());
+        assertEquals(2, videoRepository.findById(a.getId()).orElseThrow().getQueuePosition());
+        assertEquals(3, videoRepository.findById(b.getId()).orElseThrow().getQueuePosition());
+
+        VideoResponse skipped = videoService.skipVideo(a.getId());
+        assertEquals(VideoStatus.SKIPPED, skipped.status());
+        assertNull(skipped.queuePosition());
+
+        assertEquals(1, videoRepository.findById(c.getId()).orElseThrow().getQueuePosition());
+        assertEquals(2, videoRepository.findById(b.getId()).orElseThrow().getQueuePosition());
+
+        assertThrows(ValidationException.class, () -> videoService.reorderQueue(List.of(c.getId())));
+    }
+
+    private VideoEntity queuedEntity(String key, int position) {
+        VideoEntity e = new VideoEntity();
+        e.setId(UUID.randomUUID());
+        e.setStorageKey(key);
+        e.setAffiliateLink("https://meesho.com/" + position);
+        e.setStatus(VideoStatus.APPROVED);
+        e.setQueuePosition(position);
+        e.setCreatedAt(Instant.parse("2026-12-01T00:00:00Z").plusSeconds(position));
+        return e;
+    }
+
     static class MockStorageService implements StorageService {
-        @Override
-        public String provider() {
-            return "cloudinary";
-        }
+        final List<String> deletedKeys = new ArrayList<>();
+
+        @Override public String provider() { return "cloudinary"; }
 
         @Override
         public DirectUploadParams createDirectUploadParams(String folder, String publicId, String contentType) {
             return new DirectUploadParams(
-                    "cloudinary",
-                    "demo-cloud",
-                    "demo-key",
-                    1732968000L,
-                    "signed-abc",
-                    folder,
-                    publicId,
-                    "https://api.cloudinary.com/v1_1/demo-cloud/video/upload"
+                    "cloudinary", "demo-cloud", "demo-key", 1732968000L, "signed-abc",
+                    folder, publicId, "https://api.cloudinary.com/v1_1/demo-cloud/video/upload"
             );
         }
 
@@ -150,16 +204,9 @@ class VideoServiceTest {
             return "https://res.cloudinary.com/demo-cloud/video/upload/" + storageKey + ".mp4";
         }
 
-        @Override
-        public void download(String storageKeyOrUrl, Path targetPath, StorageResourceType resourceType) {}
-
-        @Override
-        public void delete(String storageKey, StorageResourceType resourceType, boolean invalidate) {}
-
-        @Override
-        public List<StorageObjectSummary> listOlderThan(String prefix, Instant cutoff, StorageResourceType resourceType) {
-            return List.of();
-        }
+        @Override public void download(String storageKeyOrUrl, Path targetPath, StorageResourceType resourceType) {}
+        @Override public void delete(String storageKey, StorageResourceType resourceType, boolean invalidate) { deletedKeys.add(storageKey); }
+        @Override public List<StorageObjectSummary> listOlderThan(String prefix, Instant cutoff, StorageResourceType resourceType) { return List.of(); }
     }
 
     static class FakeVideoRepository implements VideoRepository {
@@ -174,11 +221,55 @@ class VideoServiceTest {
         }
 
         @Override
-        public <S extends VideoEntity> S save(S entity) {
-            store.put(entity.getId(), entity);
-            return entity;
+        public Page<VideoEntity> findByStatusOrderByCreatedAtDesc(VideoStatus status, Pageable pageable) {
+            List<VideoEntity> filtered = store.values().stream()
+                    .filter(v -> v.getStatus() == status)
+                    .sorted(Comparator.comparing(VideoEntity::getCreatedAt).reversed())
+                    .toList();
+            return new PageImpl<>(filtered, pageable, filtered.size());
         }
 
+        @Override
+        public Page<VideoEntity> findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status, Pageable pageable) {
+            List<VideoEntity> sorted = findByStatusOrderByQueuePositionAscCreatedAtAsc(status);
+            return new PageImpl<>(sorted, pageable, sorted.size());
+        }
+
+        @Override
+        public List<VideoEntity> findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status) {
+            return store.values().stream()
+                    .filter(v -> v.getStatus() == status)
+                    .sorted(Comparator.comparing(VideoEntity::getQueuePosition, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(VideoEntity::getCreatedAt))
+                    .toList();
+        }
+
+        @Override
+        public Optional<VideoEntity> findFirstByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status) {
+            return findByStatusOrderByQueuePositionAscCreatedAtAsc(status).stream().findFirst();
+        }
+
+        @Override
+        public Optional<VideoEntity> findFirstByStatusOrderByCreatedAtAsc(VideoStatus status) {
+            return store.values().stream()
+                    .filter(v -> v.getStatus() == status)
+                    .min(Comparator.comparing(VideoEntity::getCreatedAt));
+        }
+
+        @Override
+        public long countByStatus(VideoStatus status) {
+            return store.values().stream().filter(v -> v.getStatus() == status).count();
+        }
+
+        @Override
+        public Page<VideoEntity> findAllByOrderByCreatedAtDesc(Pageable pageable) {
+            List<VideoEntity> all = store.values().stream()
+                    .sorted(Comparator.comparing(VideoEntity::getCreatedAt).reversed())
+                    .toList();
+            return new PageImpl<>(all, pageable, all.size());
+        }
+
+        @Override public <S extends VideoEntity> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public void flush() {}
         @Override public <S extends VideoEntity> S saveAndFlush(S entity) { return save(entity); }
         @Override public <S extends VideoEntity> List<S> saveAllAndFlush(Iterable<S> entities) { return List.of(); }
@@ -202,7 +293,7 @@ class VideoServiceTest {
         @Override public void deleteAll(Iterable<? extends VideoEntity> entities) {}
         @Override public void deleteAll() { store.clear(); }
         @Override public List<VideoEntity> findAll(Sort sort) { return findAll(); }
-        @Override public Page<VideoEntity> findAll(Pageable pageable) { return Page.empty(); }
+        @Override public Page<VideoEntity> findAll(Pageable pageable) { return findAllByOrderByCreatedAtDesc(pageable); }
         @Override public <S extends VideoEntity> Optional<S> findOne(Example<S> example) { return Optional.empty(); }
         @Override public <S extends VideoEntity> Page<S> findAll(Example<S> example, Pageable pageable) { return Page.empty(); }
         @Override public <S extends VideoEntity> long count(Example<S> example) { return 0; }
