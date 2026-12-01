@@ -6,125 +6,149 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
-        String timezone,
-        Auth auth,
-        Cors cors,
-        Security security,
-        Storage storage,
-        Media media,
-        Ai ai,
-        Telegram telegram,
-        Meta meta,
-        Google google,
-        Scheduler scheduler,
-        Nexora nexora
-) {
-    @ConstructorBinding
-    public AppProperties {}
+                String timezone,
+                Auth auth,
+                Cors cors,
+                Security security,
+                Storage storage,
+                Media media,
+                Ai ai,
+                Telegram telegram,
+                Meta meta,
+                Google google,
+                Scheduler scheduler,
+                Nexora nexora) {
+        @ConstructorBinding
+        public AppProperties {
+        }
 
-    public AppProperties(
-            String timezone,
-            Auth auth,
-            Cors cors,
-            Security security,
-            Storage storage,
-            Media media,
-            Ai ai,
-            Telegram telegram
-    ) {
-        this(timezone, auth, cors, security, storage, media, ai, telegram, null, null, new Scheduler(true), null);
-    }
+        public AppProperties(
+                        String timezone,
+                        Auth auth,
+                        Cors cors,
+                        Security security,
+                        Storage storage,
+                        Media media,
+                        Ai ai,
+                        Telegram telegram) {
+                this(timezone, auth, cors, security, storage, media, ai, telegram, null, null, new Scheduler(true),
+                                null);
+        }
 
-    public AppProperties(
-            String timezone,
-            Auth auth,
-            Cors cors,
-            Security security,
-            Storage storage,
-            Media media,
-            Ai ai,
-            Telegram telegram,
-            Meta meta,
-            Google google,
-            Scheduler scheduler
-    ) {
-        this(timezone, auth, cors, security, storage, media, ai, telegram, meta, google, scheduler, null);
-    }
-    public record Auth(
-            String username,
-            String passwordHash,
-            String jwtSecret,
-            long jwtExpirationHours,
-            int loginMaxAttempts,
-            int loginWindowMinutes
-    ) {}
+        public AppProperties(
+                        String timezone,
+                        Auth auth,
+                        Cors cors,
+                        Security security,
+                        Storage storage,
+                        Media media,
+                        Ai ai,
+                        Telegram telegram,
+                        Meta meta,
+                        Google google,
+                        Scheduler scheduler) {
+                this(timezone, auth, cors, security, storage, media, ai, telegram, meta, google, scheduler, null);
+        }
 
-    public record Cors(List<String> allowedOrigins) {}
+        public record Auth(
+                        String username,
+                        String passwordHash,
+                        String jwtSecret,
+                        long jwtExpirationHours,
+                        int loginMaxAttempts,
+                        int loginWindowMinutes) {
+        }
 
-    public record Security(String tokenEncryptionKey) {}
+        public record Cors(List<String> allowedOrigins) {
+        }
 
-    public record Storage(
-            String provider,
-            int retentionDays,
-            Cloudinary cloudinary,
-            R2 r2
-    ) {
-        public record Cloudinary(
-                String cloudName,
-                String apiKey,
-                String apiSecret
-        ) {}
+        public record Security(String tokenEncryptionKey) {
+        }
 
-        public record R2(
-                String accountId,
-                String accessKey,
-                String secretKey,
-                String bucket,
-                String publicBaseUrl
-        ) {}
-    }
+        public record Storage(
+                        String provider,
+                        int retentionDays,
+                        Cloudinary cloudinary,
+                        R2 r2) {
+                public record Cloudinary(
+                                String cloudName,
+                                String apiKey,
+                                String apiSecret) {
+                }
 
-    public record Media(
-            String ffmpegPath,
-            String ffprobePath,
-            int timeoutSeconds,
-            boolean processingEnabled
-    ) {}
+                public record R2(
+                                String accountId,
+                                String accessKey,
+                                String secretKey,
+                                String bucket,
+                                String publicBaseUrl) {
+                }
+        }
 
-    public record Ai(
-            String apiKey,
-            String model
-    ) {}
+        public record Media(
+                        String ffmpegPath,
+                        String ffprobePath,
+                        int timeoutSeconds,
+                        boolean processingEnabled) {
+        }
 
-    public record Telegram(
-            String botToken,
-            String ownerChatId,
-            String mode,
-            String webhookSecret,
-            boolean pollingEnabled
-    ) {}
+        public record Ai(
+                        String apiKey,
+                        String model,
+                        Groq groq,
+                        Ollama ollama) {
+                @ConstructorBinding
+                public Ai {
+                }
 
-    public record Meta(
-            String appId,
-            String appSecret,
-            String longLivedToken,
-            String igUserId,
-            String pageId
-    ) {}
+                public Ai(String apiKey, String model) {
+                        this(apiKey, model, null, null);
+                }
 
-    public record Google(
-            String clientId,
-            String clientSecret,
-            String redirectUri
-    ) {}
+                public record Groq(
+                                String apiKey,
+                                String model,
+                                String visionModel,
+                                String baseUrl) {
+                }
 
-    public record Scheduler(
-            boolean enabled
-    ) {}
+                public record Ollama(
+                                boolean enabled,
+                                String baseUrl,
+                                String model,
+                                String visionModel) {
+                }
+        }
 
-    public record Nexora(
-            boolean syncEnabled,
-            String apiUrl,
-            String apiKey
-    ) {}
+        public record Telegram(
+                        String botToken,
+                        String ownerChatId,
+                        String mode,
+                        String webhookSecret,
+                        boolean pollingEnabled) {
+        }
+
+        public record Meta(
+                        String appId,
+                        String appSecret,
+                        String longLivedToken,
+                        String igUserId,
+                        String pageId) {
+        }
+
+        public record Google(
+                        String clientId,
+                        String clientSecret,
+                        String redirectUri) {
+        }
+
+        public record Scheduler(
+                        boolean enabled) {
+        }
+
+        public record Nexora(
+                        boolean syncEnabled,
+                        String apiUrl,
+                        String apiKey) {
+        }
 }

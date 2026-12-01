@@ -105,7 +105,7 @@ public class VideoService {
         entity.setId(UUID.randomUUID());
         entity.setStorageKey(storageKey);
         entity.setPublicUrl(publicUrl);
-        entity.setAffiliateLink(request.affiliateLink().trim());
+        entity.setAffiliateLink(StringUtils.hasText(request.affiliateLink()) ? request.affiliateLink().trim() : "");
         entity.setNote(StringUtils.hasText(request.note()) ? request.note().trim() : null);
         entity.setStatus(VideoStatus.UPLOADED);
         entity.setCreatedAt(clock.instant());

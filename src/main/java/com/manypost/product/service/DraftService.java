@@ -69,7 +69,7 @@ public class DraftService {
         video.setCategory(trimOrNull(request.category()));
         video.setGender(trimOrNull(request.gender()));
         video.setDescription(trimOrNull(request.description()));
-        if (StringUtils.hasText(request.affiliateLink())) {
+        if (request.affiliateLink() != null) {
             video.setAffiliateLink(request.affiliateLink().trim());
         }
         video.setNote(trimOrNull(request.note()));

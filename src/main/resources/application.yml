@@ -58,6 +58,16 @@ app:
   ai:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.8-flash}
+    groq:
+      api-key: ${GROQ_API_KEY:}
+      model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+      vision-model: ${GROQ_VISION_MODEL:meta-llama/llama-4-scout-17b-16e-instruct}
+      base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    ollama:
+      enabled: ${OLLAMA_ENABLED:false}
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      model: ${OLLAMA_MODEL:llama3.2}
+      vision-model: ${OLLAMA_VISION_MODEL:llama3.2-vision}
   telegram:
     bot-token: ${TELEGRAM_BOT_TOKEN:}
     owner-chat-id: ${TELEGRAM_OWNER_CHAT_ID:}

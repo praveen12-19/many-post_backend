@@ -34,27 +34,39 @@ final class CaptionFormatter {
         return trimmed.startsWith("@") ? trimmed : "@" + trimmed;
     }
 
-    static GeneratedCaption formatInstagram(String hook, String body, List<String> hashtags, SettingsEntity settings) {
+    static GeneratedCaption formatInstagram(
+            String hook,
+            String body,
+            List<String> hashtags,
+            VideoEntity video,
+            SettingsEntity settings
+    ) {
         String cleanHook = safeLine(hook);
         String cleanBody = safeLine(body);
         String header = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
                 ? cleanHook + "\n\n" + cleanBody
                 : (StringUtils.hasText(cleanHook) ? cleanHook : cleanBody);
 
+        String targetUrl = resolveTargetUrl(video);
         String tagLine = formatHashtags(hashtags, 5, 10, settings.getBrandHandle());
         String mentions = buildSocialMentions(header, settings.getBrandHandle());
 
-        StringBuilder footer = new StringBuilder();
-        footer.append("Link in bio to shop!");
-        if (StringUtils.hasText(mentions)) {
-            footer.append("\nFeatured: ").append(mentions);
+        List<String> footerLines = new ArrayList<>();
+        if (StringUtils.hasText(targetUrl)) {
+            footerLines.add("Link in bio to shop!");
         }
-        footer.append("\n").append(DISCLOSURE);
+        if (StringUtils.hasText(mentions)) {
+            footerLines.add("Featured: " + mentions);
+        }
+        if (StringUtils.hasText(targetUrl)) {
+            footerLines.add(DISCLOSURE);
+        }
+        String footer = String.join("\n", footerLines);
         if (StringUtils.hasText(tagLine)) {
-            footer.append("\n\n").append(tagLine);
+            footer = footer.isEmpty() ? tagLine : footer + "\n\n" + tagLine;
         }
 
-        String combined = truncateWithFooter(header, footer.toString(), INSTAGRAM_MAX_LEN);
+        String combined = truncateWithFooter(header, footer, INSTAGRAM_MAX_LEN);
         return new GeneratedCaption(null, combined, List.of());
     }
 
@@ -81,7 +93,9 @@ final class CaptionFormatter {
         if (StringUtils.hasText(handle)) {
             sb.append("Source: ").append(handle).append("\n");
         }
-        sb.append(DISCLOSURE);
+        if (StringUtils.hasText(targetUrl)) {
+            sb.append(DISCLOSURE);
+        }
         if (StringUtils.hasText(tagLine)) {
             sb.append("\n\n").append(tagLine);
         }
@@ -111,7 +125,9 @@ final class CaptionFormatter {
         if (StringUtils.hasText(mentions)) {
             sb.append("Brand: ").append(mentions).append("\n");
         }
-        sb.append(DISCLOSURE);
+        if (StringUtils.hasText(targetUrl)) {
+            sb.append(DISCLOSURE);
+        }
         if (StringUtils.hasText(tagLine)) {
             sb.append("\n\n").append(tagLine);
         }

@@ -112,4 +112,26 @@ class CaptionServiceTest {
         assertFalse(ytCap.body().contains("@meeshoapp"));
         assertFalse(ytCap.body().contains("@meeshocreatorclub"));
     }
+
+    @Test
+    void blankAffiliateLink_omitsShopAndDisclosureLinesInCaptions() {
+        video.setAffiliateLink("");
+        CompositeCaptionService service = new CompositeCaptionService(
+                new GeminiCaptionService((p, imgs) -> { throw new RuntimeException("skip"); }, loader, new ObjectMapper()),
+                new TemplateCaptionService()
+        );
+
+        GeneratedCaption ig = service.generate(video, Platform.INSTAGRAM, settings);
+        assertFalse(ig.body().contains("Link in bio"));
+        assertFalse(ig.body().contains("Affiliate link"));
+        assertTrue(ig.body().contains("@meeshoapp"));
+
+        GeneratedCaption fb = service.generate(video, Platform.FACEBOOK, settings);
+        assertFalse(fb.body().contains("Shop now:"));
+        assertFalse(fb.body().contains("Affiliate link"));
+
+        GeneratedCaption yt = service.generate(video, Platform.YOUTUBE, settings);
+        assertFalse(yt.body().contains("Shop here:"));
+        assertFalse(yt.body().contains("Affiliate link"));
+    }
 }

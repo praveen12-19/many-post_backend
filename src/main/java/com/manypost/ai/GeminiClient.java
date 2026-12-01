@@ -57,6 +57,10 @@ public class GeminiClient implements AiClient {
                 .build();
     }
 
+    public boolean isConfigured() {
+        return props.ai() != null && StringUtils.hasText(props.ai().apiKey());
+    }
+
     @Override
     public String generateJson(String prompt, List<Path> imagePaths) {
         AppProperties.Ai ai = props.ai();
@@ -109,7 +113,8 @@ public class GeminiClient implements AiClient {
                 delayMs *= 2;
             } catch (Exception ex) {
                 if (attempt == MAX_ATTEMPTS) {
-                    throw new IllegalStateException("Gemini API call failed on " + model + " after " + MAX_ATTEMPTS + " attempts", ex);
+                    throw new IllegalStateException(
+                            "Gemini API call failed on " + model + " after " + MAX_ATTEMPTS + " attempts", ex);
                 }
                 log.warn("Gemini API ({}) error on attempt {}/{}: {}; retrying in {}ms",
                         model, attempt, MAX_ATTEMPTS, ex.getMessage(), delayMs);
@@ -134,15 +139,9 @@ public class GeminiClient implements AiClient {
 
         if (imagePaths != null) {
             for (Path imagePath : imagePaths) {
-                try {
-                    byte[] bytes = Files.readAllBytes(imagePath);
-                    parts.add(Map.of("inlineData", Map.of(
-                            "mimeType", "image/jpeg",
-                            "data", Base64.getEncoder().encodeToString(bytes)
-                    )));
-                } catch (IOException ex) {
-                    throw new IllegalStateException("Failed to read frame image for Gemini: " + imagePath, ex);
-                }
+                parts.add(Map.of("inlineData", Map.of(
+                        "mimeType", "image/jpeg",
+                        "data", AiJsonExtractor.encodeImageBase64(imagePath))));
             }
         }
 
@@ -159,15 +158,7 @@ public class GeminiClient implements AiClient {
         try {
             JsonNode root = objectMapper.readTree(rawResponse);
             String text = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
-            if (!StringUtils.hasText(text)) {
-                throw new IllegalStateException("Missing candidate text in Gemini response");
-            }
-            String cleaned = text.trim();
-            if (cleaned.startsWith("```")) {
-                cleaned = cleaned.replaceFirst("^```[a-zA-Z]*\\s*", "").replaceFirst("\\s*```$", "").trim();
-            }
-            objectMapper.readTree(cleaned);
-            return cleaned;
+            return AiJsonExtractor.extractAndValidateJson(text, objectMapper, "Gemini");
         } catch (IllegalStateException ex) {
             throw ex;
         } catch (Exception ex) {

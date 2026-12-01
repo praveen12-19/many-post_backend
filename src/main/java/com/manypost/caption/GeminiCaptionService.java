@@ -51,7 +51,7 @@ public class GeminiCaptionService implements CaptionService {
                     if (!StringUtils.hasText(hook) && !StringUtils.hasText(body)) {
                         throw new IllegalStateException("Empty Instagram caption from Gemini");
                     }
-                    yield CaptionFormatter.formatInstagram(hook, body, readStringArray(root.path("hashtags")), settings);
+                    yield CaptionFormatter.formatInstagram(hook, body, readStringArray(root.path("hashtags")), video, settings);
                 }
                 case YOUTUBE -> {
                     String title = root.path("title").asText("");

@@ -8,7 +8,6 @@ public record RegisterVideoRequest(
 
         String publicUrl,
 
-        @NotBlank(message = "affiliateLink is required")
         String affiliateLink,
 
         String note,

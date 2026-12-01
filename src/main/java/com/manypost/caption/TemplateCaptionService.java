@@ -30,6 +30,7 @@ public class TemplateCaptionService implements CaptionService {
                     "New pick: " + name,
                     desc,
                     baseTags,
+                    video,
                     settings
             );
             case YOUTUBE -> CaptionFormatter.formatYouTube(
