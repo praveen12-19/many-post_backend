@@ -8,7 +8,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manypost.ai.PromptTemplateLoader;
 import com.manypost.common.domain.Platform;
 import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.telegram.client.TelegramGateway;
+import com.manypost.telegram.dto.TelegramDtos.InlineButton;
+import com.manypost.telegram.dto.TelegramDtos.TelegramUpdate;
+import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -133,5 +139,32 @@ class CaptionServiceTest {
         GeneratedCaption yt = service.generate(video, Platform.YOUTUBE, settings);
         assertFalse(yt.body().contains("Shop here:"));
         assertFalse(yt.body().contains("Affiliate link"));
+    }
+
+    @Test
+    void compositeCaption_sendsTelegramAlertWhenAiFails() {
+        List<String> alerts = new ArrayList<>();
+        Notifier notifier = new Notifier(new TelegramGateway() {
+            @Override public boolean isConfigured() { return true; }
+            @Override public String ownerChatId() { return "123"; }
+            @Override public void sendMessage(String chatId, String text) { alerts.add(text); }
+            @Override public void sendMessageWithKeyboard(String chatId, String text, List<List<InlineButton>> rows) {}
+            @Override public void sendPhoto(String chatId, String photoUrl, String caption) {}
+            @Override public void sendMediaGroup(String chatId, List<String> photoUrls) {}
+            @Override public void answerCallbackQuery(String callbackQueryId, String text) {}
+            @Override public void clearInlineKeyboard(String chatId, long messageId) {}
+            @Override public List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) { return List.of(); }
+        });
+
+        CompositeCaptionService service = new CompositeCaptionService(
+                new GeminiCaptionService((p, imgs) -> { throw new RuntimeException("AI down"); }, loader, new ObjectMapper()),
+                new TemplateCaptionService(),
+                notifier
+        );
+
+        service.generate(video, Platform.INSTAGRAM, settings);
+        assertEquals(1, alerts.size());
+        assertTrue(alerts.getFirst().contains("AI caption generation failed"));
+        assertTrue(alerts.getFirst().contains("INSTAGRAM"));
     }
 }

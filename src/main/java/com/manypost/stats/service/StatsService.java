@@ -17,9 +17,11 @@ import com.manypost.stats.entity.PostStatEntity;
 import com.manypost.stats.repository.FollowerSnapshotRepository;
 import com.manypost.stats.repository.PostRepository;
 import com.manypost.stats.repository.PostStatRepository;
+import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -28,10 +30,12 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -45,6 +49,7 @@ public class StatsService {
             Platform.INSTAGRAM,
             Platform.FACEBOOK
     );
+    private static final List<Long> VIEW_MILESTONES = List.of(100L, 500L, 1_000L, 5_000L, 10_000L, 50_000L, 100_000L);
 
     private final PostRepository postRepository;
     private final PostStatRepository postStatRepository;
@@ -52,6 +57,7 @@ public class StatsService {
     private final VideoRepository videoRepository;
     private final Map<Platform, PlatformStatsCollector> collectors;
     private final Clock clock;
+    private final Notifier notifier;
 
     public StatsService(
             PostRepository postRepository,
@@ -60,6 +66,19 @@ public class StatsService {
             VideoRepository videoRepository,
             List<PlatformStatsCollector> collectorList,
             Clock clock
+    ) {
+        this(postRepository, postStatRepository, followerSnapshotRepository, videoRepository, collectorList, clock, null);
+    }
+
+    @Autowired
+    public StatsService(
+            PostRepository postRepository,
+            PostStatRepository postStatRepository,
+            FollowerSnapshotRepository followerSnapshotRepository,
+            VideoRepository videoRepository,
+            List<PlatformStatsCollector> collectorList,
+            Clock clock,
+            Notifier notifier
     ) {
         this.postRepository = postRepository;
         this.postStatRepository = postStatRepository;
@@ -72,6 +91,7 @@ public class StatsService {
             }
         }
         this.clock = clock;
+        this.notifier = notifier;
     }
 
     public CollectResult collectRecentStats() {
@@ -87,6 +107,12 @@ public class StatsService {
             }
             try {
                 CollectedPostStats metrics = collector.fetchPostStats(post);
+                long previousMaxViews = postStatRepository.findByPostIdOrderByCollectedAtAsc(post.getId()).stream()
+                        .map(PostStatEntity::getViews)
+                        .filter(Objects::nonNull)
+                        .max(Long::compareTo)
+                        .orElse(0L);
+
                 PostStatEntity stat = new PostStatEntity();
                 stat.setId(UUID.randomUUID());
                 stat.setPostId(post.getId());
@@ -99,9 +125,18 @@ public class StatsService {
                 stat.setSubscribersGained(metrics.subscribersGained());
                 postStatRepository.save(stat);
                 postsUpdated++;
+
+                notifyViewMilestoneIfCrossed(post, previousMaxViews, metrics.views());
             } catch (Exception ex) {
                 log.warn("Stats collection failed for {} post {}: {}",
                         post.getPlatform(), post.getId(), ex.getMessage());
+                if (notifier != null) {
+                    notifier.sendThrottledAlert(
+                            "post-stats:" + post.getPlatform().name(),
+                            "Stats collection failed for " + post.getPlatform().name() + ": " + truncate(ex.getMessage(), 150),
+                            Duration.ofHours(6)
+                    );
+                }
             }
         }
 
@@ -130,9 +165,43 @@ public class StatsService {
                 }
             } catch (Exception ex) {
                 log.warn("Follower snapshot failed for {}: {}", platform, ex.getMessage());
+                if (notifier != null) {
+                    notifier.sendThrottledAlert(
+                            "follower-stats:" + platform.name(),
+                            "Follower sync failed for " + platform.name() + ": " + truncate(ex.getMessage(), 150),
+                            Duration.ofHours(6)
+                    );
+                }
             }
         }
         return new CollectResult(postsUpdated, snapshotsUpdated);
+    }
+
+    private void notifyViewMilestoneIfCrossed(PostEntity post, long previousMaxViews, Long rawNewViews) {
+        if (notifier == null || rawNewViews == null || rawNewViews <= 0) {
+            return;
+        }
+        long newViews = rawNewViews;
+        Long crossedMilestone = null;
+        for (Long milestone : VIEW_MILESTONES) {
+            if (previousMaxViews < milestone && newViews >= milestone) {
+                crossedMilestone = milestone;
+            }
+        }
+        if (crossedMilestone != null) {
+            String urlPart = StringUtils.hasText(post.getPostUrl()) ? " (" + post.getPostUrl() + ")" : "";
+            notifier.sendAlert("Milestone: \"" + resolvePostTitle(post) + "\" got "
+                    + crossedMilestone + "+ views on " + post.getPlatform().name()
+                    + " (current: " + newViews + " views)" + urlPart);
+        }
+    }
+
+    private String truncate(String msg, int maxLen) {
+        if (!StringUtils.hasText(msg)) {
+            return "Unknown error";
+        }
+        String trimmed = msg.trim();
+        return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen) + "...";
     }
 
     @Transactional(readOnly = true)

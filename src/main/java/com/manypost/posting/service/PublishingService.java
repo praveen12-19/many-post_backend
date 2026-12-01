@@ -171,6 +171,16 @@ public class PublishingService implements PostingTrigger {
             video.setStatus(VideoStatus.PARTIAL);
         }
         videoRepository.save(video);
+
+        String title = StringUtils.hasText(video.getProductName()) ? video.getProductName() : video.getStorageKey();
+        if (updated.getStatus() == PostStatus.PUBLISHED) {
+            String urlPart = StringUtils.hasText(updated.getPostUrl()) ? " (" + updated.getPostUrl() + ")" : "";
+            notifier.sendAlert("Retry published on " + updated.getPlatform().name() + ": " + title + urlPart);
+        } else {
+            notifier.sendAlert("Retry FAILED on " + updated.getPlatform().name() + " for " + title
+                    + ": " + truncate(updated.getErrorMessage(), 150));
+        }
+
         return toPostResponse(updated);
     }
 
@@ -197,6 +207,8 @@ public class PublishingService implements PostingTrigger {
             reindexQueue();
             run.setStatus("FAILED");
             postRunRepository.save(run);
+            String title = StringUtils.hasText(video.getProductName()) ? video.getProductName() : video.getStorageKey();
+            notifier.sendAlert("Video NOT published (" + title + "): No platforms enabled in settings.");
             return new RunNowResponse(video.getId(), VideoStatus.FAILED, "No platforms enabled in settings.", List.of());
         }
 
@@ -264,7 +276,7 @@ public class PublishingService implements PostingTrigger {
             return post;
         }
 
-        GeneratedCaption generated = captionService.generate(video, platform, settings);
+        GeneratedCaption generated = resolveCaption(video, platform, settings);
         post.setTitle(generated.title());
         post.setCaption(generated.body());
 
@@ -296,6 +308,30 @@ public class PublishingService implements PostingTrigger {
         post.setStatus(PostStatus.FAILED);
         post.setErrorMessage(lastError);
         return postRepository.save(post);
+    }
+
+    private GeneratedCaption resolveCaption(VideoEntity video, Platform platform, SettingsEntity settings) {
+        switch (platform) {
+            case INSTAGRAM -> {
+                if (StringUtils.hasText(video.getIgCaption())) {
+                    return new GeneratedCaption(null, video.getIgCaption().trim(), List.of());
+                }
+            }
+            case FACEBOOK -> {
+                if (StringUtils.hasText(video.getFbCaption())) {
+                    return new GeneratedCaption(null, video.getFbCaption().trim(), List.of());
+                }
+            }
+            case YOUTUBE -> {
+                if (StringUtils.hasText(video.getYtTitle()) || StringUtils.hasText(video.getYtDescription())) {
+                    String title = StringUtils.hasText(video.getYtTitle()) ? video.getYtTitle().trim() : null;
+                    String desc = StringUtils.hasText(video.getYtDescription()) ? video.getYtDescription().trim() : "";
+                    List<String> tags = video.getYtTags() != null ? video.getYtTags() : List.of();
+                    return new GeneratedCaption(title, desc, tags);
+                }
+            }
+        }
+        return captionService.generate(video, platform, settings);
     }
 
     private void reindexQueue() {
@@ -333,8 +369,13 @@ public class PublishingService implements PostingTrigger {
 
     private String formatPublishNotification(VideoEntity video, VideoStatus status, List<PostResponse> posts) {
         String title = StringUtils.hasText(video.getProductName()) ? video.getProductName() : video.getStorageKey();
-        StringBuilder sb = new StringBuilder();
-        sb.append("Post ").append(status.name()).append(": ").append(title);
+        String headline = switch (status) {
+            case POSTED -> "Video published: " + title;
+            case PARTIAL -> "Video partially published: " + title;
+            case FAILED -> "Video NOT published: " + title;
+            default -> "Post " + status.name() + ": " + title;
+        };
+        StringBuilder sb = new StringBuilder(headline);
         for (PostResponse p : posts) {
             sb.append("\n- ").append(p.platform().name()).append(": ").append(p.status().name());
             if (p.status() == PostStatus.PUBLISHED && StringUtils.hasText(p.postUrl())) {

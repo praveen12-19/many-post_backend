@@ -144,6 +144,66 @@ class StatsServiceAndReportTest {
         assertTrue(sentMessages.getFirst().contains("+50"));
     }
 
+    @Test
+    void collectRecentStats_notifiesOnceWhenPostCrossesViewMilestone() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-01T16:05:00Z"), ZoneId.of("Asia/Kolkata"));
+        InMemoryPostRepo postRepo = new InMemoryPostRepo();
+        InMemoryPostStatRepo statRepo = new InMemoryPostStatRepo();
+        InMemorySnapshotRepo snapshotRepo = new InMemorySnapshotRepo();
+        InMemoryVideoRepo videoRepo = new InMemoryVideoRepo();
+
+        UUID vidId = UUID.randomUUID();
+        VideoEntity video = new VideoEntity();
+        video.setId(vidId);
+        video.setProductName("Silk Kurti");
+        video.setStatus(VideoStatus.POSTED);
+        video.setCreatedAt(Instant.parse("2026-11-30T10:00:00Z"));
+        videoRepo.save(video);
+
+        PostEntity ytPost = new PostEntity();
+        ytPost.setId(UUID.randomUUID());
+        ytPost.setVideoId(vidId);
+        ytPost.setPlatform(Platform.YOUTUBE);
+        ytPost.setTitle("Silk Kurti Shorts");
+        ytPost.setPostUrl("https://youtube.com/shorts/yt100");
+        ytPost.setStatus(PostStatus.PUBLISHED);
+        ytPost.setPublishedAt(Instant.parse("2026-12-01T10:00:00Z"));
+        postRepo.save(ytPost);
+
+        long[] currentViews = {120L};
+        PlatformStatsCollector ytCollector = new PlatformStatsCollector() {
+            @Override public Platform platform() { return Platform.YOUTUBE; }
+            @Override public CollectedPostStats fetchPostStats(PostEntity p) {
+                return new CollectedPostStats(currentViews[0], 10L, 1L, 0L, 0L, 1);
+            }
+            @Override public Long fetchFollowerCount() { return null; }
+        };
+
+        List<String> alerts = new ArrayList<>();
+        Notifier notifier = new Notifier(new TelegramGateway() {
+            @Override public boolean isConfigured() { return true; }
+            @Override public String ownerChatId() { return "12345"; }
+            @Override public void sendMessage(String chatId, String text) { alerts.add(text); }
+            @Override public void sendMessageWithKeyboard(String chatId, String text, List<List<InlineButton>> rows) {}
+            @Override public void sendPhoto(String chatId, String photoUrl, String caption) {}
+            @Override public void sendMediaGroup(String chatId, List<String> photoUrls) {}
+            @Override public void answerCallbackQuery(String callbackQueryId, String text) {}
+            @Override public void clearInlineKeyboard(String chatId, long messageId) {}
+            @Override public List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) { return List.of(); }
+        });
+
+        StatsService statsService = new StatsService(
+                postRepo, statRepo, snapshotRepo, videoRepo, List.of(ytCollector), clock, notifier);
+
+        statsService.collectRecentStats(); // 0 -> 120 crosses 100 milestone
+        assertEquals(1, alerts.size());
+        assertTrue(alerts.getFirst().contains("100+ views"));
+
+        currentViews[0] = 180L;
+        statsService.collectRecentStats(); // still below 500 -> should not spam
+        assertEquals(1, alerts.size());
+    }
+
     private static class InMemoryPostRepo implements PostRepository {
         final Map<UUID, PostEntity> store = new HashMap<>();
         @Override public <S extends PostEntity> S save(S e) { store.put(e.getId(), e); return e; }

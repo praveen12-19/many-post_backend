@@ -4,12 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manypost.ai.AiClient;
 import com.manypost.ai.PromptTemplateLoader;
+import com.manypost.caption.CaptionService;
+import com.manypost.caption.GeneratedCaption;
+import com.manypost.common.domain.Platform;
 import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
 import java.nio.file.Path;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -21,15 +26,39 @@ public class ProductDraftService {
     private final AiClient aiClient;
     private final PromptTemplateLoader promptLoader;
     private final ObjectMapper objectMapper;
+    private final CaptionService captionService;
+    private final Notifier notifier;
 
     public ProductDraftService(
             AiClient aiClient,
             PromptTemplateLoader promptLoader,
             ObjectMapper objectMapper
     ) {
+        this(aiClient, promptLoader, objectMapper, null, null);
+    }
+
+    public ProductDraftService(
+            AiClient aiClient,
+            PromptTemplateLoader promptLoader,
+            ObjectMapper objectMapper,
+            CaptionService captionService
+    ) {
+        this(aiClient, promptLoader, objectMapper, captionService, null);
+    }
+
+    @Autowired
+    public ProductDraftService(
+            AiClient aiClient,
+            PromptTemplateLoader promptLoader,
+            ObjectMapper objectMapper,
+            CaptionService captionService,
+            Notifier notifier
+    ) {
         this.aiClient = aiClient;
         this.promptLoader = promptLoader;
         this.objectMapper = objectMapper;
+        this.captionService = captionService;
+        this.notifier = notifier;
     }
 
     public void generateDraft(VideoEntity video, List<Path> contextFrames, SettingsEntity settings) {
@@ -79,10 +108,76 @@ public class ProductDraftService {
             video.setGender(validGender);
             video.setDescription(description);
             video.setNeedsReview(needsReview);
+
+            if (StringUtils.hasText(productName) || StringUtils.hasText(description)) {
+                generateCaptions(video, settings);
+            }
         } catch (Exception ex) {
             log.warn("AI product draft generation failed for video {}: {}", video.getId(), ex.getMessage());
             video.setNeedsReview(true);
+            if (notifier != null) {
+                String label = StringUtils.hasText(video.getStorageKey())
+                        ? video.getStorageKey()
+                        : String.valueOf(video.getId());
+                notifier.sendAlert("AI product draft failed for \"" + label + "\": "
+                        + truncate(ex.getMessage(), 150) + ". Marked for manual review.");
+            }
         }
+    }
+
+    public void generateCaptions(VideoEntity video, SettingsEntity settings) {
+        if (captionService == null) {
+            return;
+        }
+        String label = StringUtils.hasText(video.getProductName())
+                ? video.getProductName().trim()
+                : (StringUtils.hasText(video.getStorageKey()) ? video.getStorageKey() : String.valueOf(video.getId()));
+        try {
+            GeneratedCaption ig = captionService.generate(video, Platform.INSTAGRAM, settings);
+            video.setIgCaption(ig != null ? trimOrNull(ig.body()) : null);
+        } catch (Exception ex) {
+            log.warn("Draft Instagram caption generation failed for video {}: {}", video.getId(), ex.getMessage());
+            if (notifier != null) {
+                notifier.sendAlert("AI caption generation failed for \"" + label + "\" (INSTAGRAM): "
+                        + truncate(ex.getMessage(), 150));
+            }
+        }
+        try {
+            GeneratedCaption fb = captionService.generate(video, Platform.FACEBOOK, settings);
+            video.setFbCaption(fb != null ? trimOrNull(fb.body()) : null);
+        } catch (Exception ex) {
+            log.warn("Draft Facebook caption generation failed for video {}: {}", video.getId(), ex.getMessage());
+            if (notifier != null) {
+                notifier.sendAlert("AI caption generation failed for \"" + label + "\" (FACEBOOK): "
+                        + truncate(ex.getMessage(), 150));
+            }
+        }
+        try {
+            GeneratedCaption yt = captionService.generate(video, Platform.YOUTUBE, settings);
+            if (yt != null) {
+                video.setYtTitle(trimOrNull(yt.title()));
+                video.setYtDescription(trimOrNull(yt.body()));
+                video.setYtTags(yt.tags());
+            }
+        } catch (Exception ex) {
+            log.warn("Draft YouTube caption generation failed for video {}: {}", video.getId(), ex.getMessage());
+            if (notifier != null) {
+                notifier.sendAlert("AI caption generation failed for \"" + label + "\" (YOUTUBE): "
+                        + truncate(ex.getMessage(), 150));
+            }
+        }
+    }
+
+    private String truncate(String msg, int maxLen) {
+        if (!StringUtils.hasText(msg)) {
+            return "Unknown error";
+        }
+        String trimmed = msg.trim();
+        return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen) + "...";
+    }
+
+    private String trimOrNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     public boolean computeNeedsReview(VideoEntity video, SettingsEntity settings) {

@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.repository.query.FluentQuery;
@@ -137,11 +138,18 @@ class PublishingServiceAndSchedulerTest {
 
         // Paused scheduler does nothing
         settings.setPaused(true);
+        settings.setAutoPublish(true);
         worker.tick();
         assertEquals(VideoStatus.APPROVED, videoRepo.findById(vid1).orElseThrow().getStatus());
 
-        // Resume and tick at 19:05 IST picks up 19:00 slot
+        // When Auto Post is OFF, allocated time does not auto-publish
         settings.setPaused(false);
+        settings.setAutoPublish(false);
+        worker.tick();
+        assertEquals(VideoStatus.APPROVED, videoRepo.findById(vid1).orElseThrow().getStatus());
+
+        // When Auto Post is ON, tick at 19:05 IST picks up 19:00 slot automatically
+        settings.setAutoPublish(true);
         worker.tick();
 
         VideoEntity afterTick = videoRepo.findById(vid1).orElseThrow();
@@ -164,6 +172,84 @@ class PublishingServiceAndSchedulerTest {
         PostResponse retried = publishingService.retryPost(failedIg.getId());
         assertEquals(PostStatus.PUBLISHED, retried.status());
         assertEquals(VideoStatus.POSTED, videoRepo.findById(vid1).orElseThrow().getStatus());
+    }
+
+    @Test
+    void publishNow_prefersSavedDraftCaptionsWhenPresent() {
+        igShouldFail = false;
+        UUID vid = UUID.randomUUID();
+        VideoEntity video = new VideoEntity();
+        video.setId(vid);
+        video.setStorageKey("videos/" + vid);
+        video.setProductName("Saved Caption Kurti");
+        video.setIgCaption("Custom approved IG caption");
+        video.setYtTitle("Custom YT Title #Shorts");
+        video.setYtDescription("Custom approved YT description");
+        video.setStatus(VideoStatus.APPROVED);
+        video.setQueuePosition(1);
+        video.setCreatedAt(Instant.parse("2026-12-01T08:00:00Z"));
+        videoRepo.save(video);
+
+        RunNowResponse response = publishingService.publishNow();
+        assertEquals(vid, response.videoId());
+
+        PostEntity igPost = postRepo.findByVideoIdAndPlatform(vid, Platform.INSTAGRAM).orElseThrow();
+        assertEquals("Custom approved IG caption", igPost.getCaption());
+
+        PostEntity ytPost = postRepo.findByVideoIdAndPlatform(vid, Platform.YOUTUBE).orElseThrow();
+        assertEquals("Custom YT Title #Shorts", ytPost.getTitle());
+        assertEquals("Custom approved YT description", ytPost.getCaption());
+    }
+
+    @Test
+    void preSlotPreparation_remindsAndSendsDraft30MinutesBeforeSlot_oncePerSlot() {
+        // 18:30 IST is exactly 30 minutes before 19:00 IST slot
+        Clock preSlotClock = Clock.fixed(Instant.parse("2026-12-01T13:00:00Z"), ZoneId.of("Asia/Kolkata"));
+        settings.setAutoPublish(true);
+        List<String> sentKeyboards = new ArrayList<>();
+        List<List<List<InlineButton>>> capturedButtons = new ArrayList<>();
+        Notifier trackingNotifier = new Notifier(new TelegramGateway() {
+            @Override public boolean isConfigured() { return true; }
+            @Override public String ownerChatId() { return "12345"; }
+            @Override public void sendMessage(String chatId, String text) {}
+            @Override public void sendMessageWithKeyboard(String chatId, String text, List<List<InlineButton>> rows) {
+                sentKeyboards.add(text);
+                capturedButtons.add(rows);
+            }
+            @Override public void sendPhoto(String chatId, String photoUrl, String caption) {}
+            @Override public void sendMediaGroup(String chatId, List<String> photoUrls) {}
+            @Override public void answerCallbackQuery(String callbackQueryId, String text) {}
+            @Override public void clearInlineKeyboard(String chatId, long messageId) {}
+            @Override public List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) { return List.of(); }
+        });
+
+        UUID draftId = UUID.randomUUID();
+        VideoEntity draft = new VideoEntity();
+        draft.setId(draftId);
+        draft.setStorageKey("videos/" + draftId);
+        draft.setProductName("Emerald Maxi Dress");
+        draft.setAffiliateLink("https://meesho.com/dress");
+        draft.setStatus(VideoStatus.DRAFT);
+        draft.setCreatedAt(Instant.parse("2026-12-01T12:00:00Z"));
+        videoRepo.save(draft);
+
+        AppProperties props = new AppProperties(
+                "Asia/Kolkata", null, null, null, null, null, null, null,
+                null, null, new AppProperties.Scheduler(true)
+        );
+        PostingSchedulerWorker preSlotWorker = new PostingSchedulerWorker(
+                settingsService, postRunRepo, publishingService, videoRepo, props, preSlotClock, trackingNotifier);
+
+        preSlotWorker.tick();
+        preSlotWorker.tick(); // second tick must not duplicate pre-slot reminder
+
+        assertEquals(2, sentKeyboards.size());
+        assertTrue(sentKeyboards.get(0).contains("Action needed"));
+        assertTrue(sentKeyboards.get(0).contains("19:00 IST"));
+        assertTrue(sentKeyboards.get(0).contains("Auto Post is ON"));
+        assertEquals("sched:postnow", capturedButtons.get(0).get(0).get(0).callbackData());
+        assertEquals("sched:autopost:off", capturedButtons.get(0).get(0).get(1).callbackData());
+        assertTrue(sentKeyboards.get(1).contains("Emerald Maxi Dress"));
     }
 
     private static class InMemoryPostRunRepo implements PostRunRepository {
@@ -310,7 +396,11 @@ class PublishingServiceAndSchedulerTest {
         @Override public Optional<VideoEntity> findFirstByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus status) {
             return findByStatusOrderByQueuePositionAscCreatedAtAsc(status).stream().findFirst();
         }
-        @Override public Optional<VideoEntity> findFirstByStatusOrderByCreatedAtAsc(VideoStatus status) { return Optional.empty(); }
+        @Override public Optional<VideoEntity> findFirstByStatusOrderByCreatedAtAsc(VideoStatus status) {
+            return store.values().stream()
+                    .filter(v -> v.getStatus() == status)
+                    .min(Comparator.comparing(VideoEntity::getCreatedAt));
+        }
         @Override public long countByStatus(VideoStatus status) {
             return store.values().stream().filter(v -> v.getStatus() == status).count();
         }

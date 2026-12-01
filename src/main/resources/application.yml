@@ -60,8 +60,8 @@ app:
     model: ${GEMINI_MODEL:gemini-3.8-flash}
     groq:
       api-key: ${GROQ_API_KEY:}
-      model: ${GROQ_MODEL:llama-3.3-70b-versatile}
-      vision-model: ${GROQ_VISION_MODEL:meta-llama/llama-4-scout-17b-16e-instruct}
+      model: ${GROQ_MODEL:openai/gpt-oss-120b}
+      vision-model: ${GROQ_VISION_MODEL:qwen/qwen3.8-27b}
       base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
     ollama:
       enabled: ${OLLAMA_ENABLED:false}

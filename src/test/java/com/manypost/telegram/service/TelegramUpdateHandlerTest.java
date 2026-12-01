@@ -171,8 +171,29 @@ class TelegramUpdateHandlerTest {
         handler.handle(textUpdate(OWNER_CHAT_ID, "/postnow"));
         assertTrue(postNowCalled);
 
+        handler.handle(textUpdate(OWNER_CHAT_ID, "/autopost on"));
+        assertTrue(settings.isAutoPublish());
+        handler.handle(textUpdate(OWNER_CHAT_ID, "/autopost off"));
+        assertFalse(settings.isAutoPublish());
+
         handler.handle(textUpdate(OWNER_CHAT_ID, "/report"));
         assertTrue(reportCalled);
+    }
+
+    @Test
+    void scheduleCallbacks_toggleAutoPostAndTriggerPostNow() {
+        assertFalse(settings.isAutoPublish());
+
+        handler.handle(callbackUpdate(OWNER_CHAT_ID, 300L, "scb1", "sched:autopost:on"));
+        assertTrue(settings.isAutoPublish());
+        assertTrue(gateway.messages.getLast().contains("Auto Post is now ON"));
+
+        handler.handle(callbackUpdate(OWNER_CHAT_ID, 301L, "scb2", "sched:autopost:off"));
+        assertFalse(settings.isAutoPublish());
+        assertTrue(gateway.messages.getLast().contains("Auto Post is now OFF"));
+
+        handler.handle(callbackUpdate(OWNER_CHAT_ID, 302L, "scb3", "sched:postnow"));
+        assertTrue(postNowCalled);
     }
 
     @Test

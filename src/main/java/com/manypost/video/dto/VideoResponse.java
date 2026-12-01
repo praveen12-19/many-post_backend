@@ -25,6 +25,11 @@ public record VideoResponse(
         boolean needsReview,
         String errorMessage,
         List<CandidateImage> candidateImages,
+        String igCaption,
+        String fbCaption,
+        String ytTitle,
+        String ytDescription,
+        List<String> ytTags,
         Instant createdAt,
         Instant approvedAt,
         Instant postedAt

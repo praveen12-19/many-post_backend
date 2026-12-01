@@ -76,7 +76,7 @@ class GeminiClientTest {
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
-        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=test-key"))
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=test-key"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess("""
                         {"candidates":[{"content":{"parts":[{"text":"{\\"ok\\":true}"}]}}]}

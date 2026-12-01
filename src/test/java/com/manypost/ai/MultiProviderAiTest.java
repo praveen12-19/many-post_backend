@@ -37,7 +37,7 @@ class MultiProviderAiTest {
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
         for (int i = 0; i < 3; i++) {
-            geminiServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gem-key"))
+            geminiServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=gem-key"))
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         }
 
@@ -54,8 +54,8 @@ class MultiProviderAiTest {
                 "Asia/Kolkata", null, null, null, null, null,
                 new AppProperties.Ai(
                         "gem-key", "gemini-3.8-flash",
-                        new AppProperties.Ai.Groq("groq-key", "llama-3.3-70b-versatile",
-                                "meta-llama/llama-4-scout-17b-16e-instruct", "https://api.groq.com/openai/v1"),
+                        new AppProperties.Ai.Groq("groq-key", "openai/gpt-oss-120b",
+                                "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
                         new AppProperties.Ai.Ollama(false, "http://localhost:11434", "llama3.2", "llama3.2-vision")
                 ),
                 null
@@ -93,8 +93,8 @@ class MultiProviderAiTest {
                 "Asia/Kolkata", null, null, null, null, null,
                 new AppProperties.Ai(
                         "", "gemini-3.8-flash",
-                        new AppProperties.Ai.Groq("groq-key", "llama-3.3-70b-versatile",
-                                "meta-llama/llama-4-scout-17b-16e-instruct", "https://api.groq.com/openai/v1"),
+                        new AppProperties.Ai.Groq("groq-key", "openai/gpt-oss-120b",
+                                "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
                         new AppProperties.Ai.Ollama(true, "http://localhost:11434", "llama3.2", "llama3.2-vision")
                 ),
                 null

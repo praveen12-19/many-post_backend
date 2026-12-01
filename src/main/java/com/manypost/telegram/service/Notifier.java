@@ -4,15 +4,24 @@ import com.manypost.telegram.client.TelegramGateway;
 import com.manypost.telegram.dto.TelegramDtos.InlineButton;
 import com.manypost.video.dto.CandidateImage;
 import com.manypost.video.entity.VideoEntity;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 public class Notifier {
 
+    private static final Logger log = LoggerFactory.getLogger(Notifier.class);
+
     private final TelegramGateway telegram;
+    private final Map<String, Instant> recentAlertTimestamps = new ConcurrentHashMap<>();
 
     public Notifier(TelegramGateway telegram) {
         this.telegram = telegram;
@@ -22,7 +31,42 @@ public class Notifier {
         if (!telegram.isConfigured() || !StringUtils.hasText(message)) {
             return;
         }
-        telegram.sendMessage(telegram.ownerChatId(), message);
+        try {
+            telegram.sendMessage(telegram.ownerChatId(), message);
+        } catch (Exception ex) {
+            log.warn("Failed sending Telegram alert: {}", ex.getMessage());
+        }
+    }
+
+    public void sendThrottledAlert(String dedupeKey, String message, Duration cooldown) {
+        if (!telegram.isConfigured() || !StringUtils.hasText(message) || !StringUtils.hasText(dedupeKey)) {
+            return;
+        }
+        Instant now = Instant.now();
+        Instant last = recentAlertTimestamps.get(dedupeKey);
+        if (last != null && Duration.between(last, now).compareTo(cooldown) < 0) {
+            return;
+        }
+        recentAlertTimestamps.put(dedupeKey, now);
+        sendAlert(message);
+    }
+
+    public void sendReminderWithControls(String message, boolean autoPublish) {
+        if (!telegram.isConfigured() || !StringUtils.hasText(message)) {
+            return;
+        }
+        List<List<InlineButton>> buttons = List.of(List.of(
+                new InlineButton("Post Now", "sched:postnow"),
+                new InlineButton(
+                        autoPublish ? "Auto Post: ON (Turn OFF)" : "Auto Post: OFF (Turn ON)",
+                        autoPublish ? "sched:autopost:off" : "sched:autopost:on"
+                )
+        ));
+        try {
+            telegram.sendMessageWithKeyboard(telegram.ownerChatId(), message, buttons);
+        } catch (Exception ex) {
+            log.warn("Failed sending Telegram reminder with controls: {}", ex.getMessage());
+        }
     }
 
     public void sendDraftForApproval(VideoEntity video) {

@@ -22,8 +22,8 @@ import org.springframework.web.client.RestClientResponseException;
 public class GroqClient implements AiClient {
 
     private static final String DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
-    private static final String DEFAULT_TEXT_MODEL = "llama-3.3-70b-versatile";
-    private static final String DEFAULT_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+    private static final String DEFAULT_TEXT_MODEL = "openai/gpt-oss-120b";
+    private static final String DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b";
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -70,7 +70,7 @@ public class GroqClient implements AiClient {
         if (hasImages) {
             List<Map<String, Object>> parts = new ArrayList<>();
             parts.add(Map.of("type", "text", "text", prompt));
-            for (Path imagePath : imagePaths.stream().limit(5).toList()) {
+            for (Path imagePath : imagePaths.stream().limit(3).toList()) {
                 String base64 = AiJsonExtractor.encodeImageBase64(imagePath);
                 parts.add(Map.of(
                         "type", "image_url",
@@ -100,7 +100,13 @@ public class GroqClient implements AiClient {
             String text = root.path("choices").path(0).path("message").path("content").asText("");
             return AiJsonExtractor.extractAndValidateJson(text, objectMapper, "Groq");
         } catch (RestClientResponseException ex) {
-            throw new IllegalStateException("Groq API call failed with HTTP " + ex.getStatusCode().value(), ex);
+            String errBody = ex.getResponseBodyAsString();
+            String summary = errBody == null ? "" : errBody.replaceAll("\\s+", " ").trim();
+            if (summary.length() > 200) {
+                summary = summary.substring(0, 200);
+            }
+            throw new IllegalStateException("Groq API call failed on " + model + " with HTTP "
+                    + ex.getStatusCode().value() + (summary.isEmpty() ? "" : ": " + summary), ex);
         } catch (IllegalStateException ex) {
             throw ex;
         } catch (Exception ex) {

@@ -6,6 +6,8 @@ import com.manypost.common.exception.NotFoundException;
 import com.manypost.common.exception.ValidationException;
 import com.manypost.scheduler.entity.PostRunEntity;
 import com.manypost.scheduler.repository.PostRunRepository;
+import com.manypost.settings.entity.SettingsEntity;
+import com.manypost.settings.service.SettingsService;
 import com.manypost.stats.entity.PostEntity;
 import com.manypost.stats.repository.PostRepository;
 import com.manypost.stats.repository.PostStatRepository;
@@ -13,6 +15,7 @@ import com.manypost.storage.DirectUploadParams;
 import com.manypost.storage.StorageLimits;
 import com.manypost.storage.StorageResourceType;
 import com.manypost.storage.StorageService;
+import com.manypost.telegram.service.Notifier;
 import com.manypost.video.dto.RegisterVideoRequest;
 import com.manypost.video.dto.UploadSignatureRequest;
 import com.manypost.video.dto.UploadSignatureResponse;
@@ -45,9 +48,22 @@ public class VideoService {
     private final PostRepository postRepository;
     private final PostStatRepository postStatRepository;
     private final PostRunRepository postRunRepository;
+    private final SettingsService settingsService;
+    private final Notifier notifier;
 
     public VideoService(VideoRepository videoRepository, StorageService storageService, Clock clock) {
-        this(videoRepository, storageService, clock, null, null, null);
+        this(videoRepository, storageService, clock, null, null, null, null, null);
+    }
+
+    public VideoService(
+            VideoRepository videoRepository,
+            StorageService storageService,
+            Clock clock,
+            PostRepository postRepository,
+            PostStatRepository postStatRepository,
+            PostRunRepository postRunRepository
+    ) {
+        this(videoRepository, storageService, clock, postRepository, postStatRepository, postRunRepository, null, null);
     }
 
     @Autowired
@@ -57,7 +73,9 @@ public class VideoService {
             Clock clock,
             PostRepository postRepository,
             PostStatRepository postStatRepository,
-            PostRunRepository postRunRepository
+            PostRunRepository postRunRepository,
+            SettingsService settingsService,
+            Notifier notifier
     ) {
         this.videoRepository = videoRepository;
         this.storageService = storageService;
@@ -65,6 +83,8 @@ public class VideoService {
         this.postRepository = postRepository;
         this.postStatRepository = postStatRepository;
         this.postRunRepository = postRunRepository;
+        this.settingsService = settingsService;
+        this.notifier = notifier;
     }
 
     public UploadSignatureResponse createUploadSignature(UploadSignatureRequest request) {
@@ -150,6 +170,7 @@ public class VideoService {
         entity.setQueuePosition(null);
         VideoEntity saved = videoRepository.save(entity);
         compactQueuePositions();
+        checkLowQueueAlert();
         return toResponse(saved);
     }
 
@@ -216,6 +237,22 @@ public class VideoService {
         videoRepository.delete(entity);
         if (wasQueued) {
             compactQueuePositions();
+            checkLowQueueAlert();
+        }
+    }
+
+    private void checkLowQueueAlert() {
+        if (settingsService == null || notifier == null) {
+            return;
+        }
+        try {
+            SettingsEntity settings = settingsService.getEntity();
+            long remaining = videoRepository.countByStatus(VideoStatus.APPROVED);
+            if (remaining <= settings.getLowQueueThreshold()) {
+                notifier.sendAlert("Low queue alert: only " + remaining + " approved video(s) left in queue.");
+            }
+        } catch (Exception ignored) {
+            // Best-effort stock alert.
         }
     }
 
@@ -251,6 +288,11 @@ public class VideoService {
                 entity.isNeedsReview(),
                 entity.getErrorMessage(),
                 entity.getCandidateImages(),
+                entity.getIgCaption(),
+                entity.getFbCaption(),
+                entity.getYtTitle(),
+                entity.getYtDescription(),
+                entity.getYtTags(),
                 entity.getCreatedAt(),
                 entity.getApprovedAt(),
                 entity.getPostedAt()

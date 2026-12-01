@@ -84,6 +84,13 @@ public class SettingsService {
     }
 
     @Transactional
+    public SettingsResponse setAutoPublish(boolean autoPublish) {
+        SettingsEntity entity = getEntity();
+        entity.setAutoPublish(autoPublish);
+        return toResponse(settingsRepository.save(entity));
+    }
+
+    @Transactional
     public SettingsResponse setPostsPerDay(int count) {
         if (count < 1 || count > 6) {
             throw new ValidationException("Posts per day must be between 1 and 6");

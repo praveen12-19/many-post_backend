@@ -93,6 +93,22 @@ public class VideoEntity {
     @Column(name = "needs_review", nullable = false)
     private boolean needsReview = false;
 
+    @Column(name = "ig_caption")
+    private String igCaption;
+
+    @Column(name = "fb_caption")
+    private String fbCaption;
+
+    @Column(name = "yt_title")
+    private String ytTitle;
+
+    @Column(name = "yt_description")
+    private String ytDescription;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "yt_tags", columnDefinition = "jsonb")
+    private List<String> ytTags;
+
     public List<CandidateImage> getCandidateImages() {
         return candidateImages;
     }
@@ -283,5 +299,45 @@ public class VideoEntity {
 
     public void setVideoDeletedAt(Instant videoDeletedAt) {
         this.videoDeletedAt = videoDeletedAt;
+    }
+
+    public String getIgCaption() {
+        return igCaption;
+    }
+
+    public void setIgCaption(String igCaption) {
+        this.igCaption = igCaption;
+    }
+
+    public String getFbCaption() {
+        return fbCaption;
+    }
+
+    public void setFbCaption(String fbCaption) {
+        this.fbCaption = fbCaption;
+    }
+
+    public String getYtTitle() {
+        return ytTitle;
+    }
+
+    public void setYtTitle(String ytTitle) {
+        this.ytTitle = ytTitle;
+    }
+
+    public String getYtDescription() {
+        return ytDescription;
+    }
+
+    public void setYtDescription(String ytDescription) {
+        this.ytDescription = ytDescription;
+    }
+
+    public List<String> getYtTags() {
+        return ytTags;
+    }
+
+    public void setYtTags(List<String> ytTags) {
+        this.ytTags = ytTags;
     }
 }

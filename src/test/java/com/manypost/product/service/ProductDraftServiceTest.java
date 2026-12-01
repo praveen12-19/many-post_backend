@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manypost.ai.PromptTemplateLoader;
+import com.manypost.caption.TemplateCaptionService;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.video.entity.VideoEntity;
 import java.util.List;
@@ -88,5 +89,33 @@ class ProductDraftServiceTest {
         );
         throwingService.generateDraft(failingVideo, List.of(), settings);
         assertTrue(failingVideo.isNeedsReview());
+    }
+
+    @Test
+    void generateDraft_populatesPlatformCaptionsWhenCaptionServiceConfigured() {
+        VideoEntity video = new VideoEntity();
+        video.setId(UUID.randomUUID());
+        video.setAffiliateLink("https://meesho.com/item/123");
+
+        ProductDraftService service = new ProductDraftService(
+                (prompt, imgs) -> """
+                        {
+                          "productName": "Pink Kurti Set",
+                          "category": "Kurtis",
+                          "gender": "Women",
+                          "description": "Stylish pink kurti set shown in the clip."
+                        }
+                        """,
+                loader,
+                new ObjectMapper(),
+                new TemplateCaptionService()
+        );
+
+        service.generateDraft(video, List.of(), settings);
+
+        assertTrue(video.getIgCaption() != null && video.getIgCaption().contains("Pink Kurti Set"));
+        assertTrue(video.getFbCaption() != null && video.getFbCaption().contains("Pink Kurti Set"));
+        assertTrue(video.getYtTitle() != null && video.getYtTitle().contains("#Shorts"));
+        assertTrue(video.getYtDescription() != null && video.getYtDescription().contains("https://meesho.com/item/123"));
     }
 }

@@ -27,7 +27,7 @@ public class GeminiClient implements AiClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
     private static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
-    private static final String FALLBACK_MODEL = "gemini-2.5-flash";
+    private static final String FALLBACK_MODEL = "gemini-3.5-flash-lite";
     private static final int MAX_ATTEMPTS = 3;
 
     private final RestClient restClient;

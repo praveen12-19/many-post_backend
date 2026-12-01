@@ -106,6 +106,11 @@ public class VideoController {
         return draftService.regenerateDraft(id);
     }
 
+    @PostMapping("/{id}/regenerate-captions")
+    public VideoResponse regenerateCaptions(@PathVariable UUID id) {
+        return draftService.regenerateCaptions(id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteVideo(@PathVariable UUID id) {

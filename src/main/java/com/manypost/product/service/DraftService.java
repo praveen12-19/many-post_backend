@@ -73,6 +73,18 @@ public class DraftService {
             video.setAffiliateLink(request.affiliateLink().trim());
         }
         video.setNote(trimOrNull(request.note()));
+        if (request.igCaption() != null) {
+            video.setIgCaption(trimOrNull(request.igCaption()));
+        }
+        if (request.fbCaption() != null) {
+            video.setFbCaption(trimOrNull(request.fbCaption()));
+        }
+        if (request.ytTitle() != null) {
+            video.setYtTitle(trimOrNull(request.ytTitle()));
+        }
+        if (request.ytDescription() != null) {
+            video.setYtDescription(trimOrNull(request.ytDescription()));
+        }
 
         if (request.imageSecond() != null) {
             selectCandidateImage(video, request.imageSecond().doubleValue());
@@ -175,6 +187,17 @@ public class DraftService {
         } finally {
             deleteRecursively(tempDir);
         }
+    }
+
+    @Transactional
+    public VideoResponse regenerateCaptions(UUID id) {
+        VideoEntity video = findVideo(id);
+        if (video.getStatus() != VideoStatus.DRAFT && video.getStatus() != VideoStatus.FAILED) {
+            throw new ValidationException("Only DRAFT or FAILED videos can regenerate captions");
+        }
+        SettingsEntity settings = settingsService.getEntity();
+        productDraftService.generateCaptions(video, settings);
+        return videoService.toResponse(videoRepository.save(video));
     }
 
     private void selectCandidateImage(VideoEntity video, double targetSecond) {

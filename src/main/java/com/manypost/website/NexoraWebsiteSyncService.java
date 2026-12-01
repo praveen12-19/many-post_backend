@@ -3,6 +3,7 @@ package com.manypost.website;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.manypost.common.config.AppProperties;
 import com.manypost.posting.port.WebsiteSyncHook;
+import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
 import java.net.URI;
@@ -28,14 +29,16 @@ public class NexoraWebsiteSyncService implements WebsiteSyncHook {
     private final AppProperties props;
     private final VideoRepository videoRepository;
     private final RestClient restClient;
+    private final Notifier notifier;
 
     @Autowired
     public NexoraWebsiteSyncService(
             AppProperties props,
             VideoRepository videoRepository,
-            RestClient.Builder restClientBuilder
+            RestClient.Builder restClientBuilder,
+            Notifier notifier
     ) {
-        this(props, videoRepository, buildClient(restClientBuilder));
+        this(props, videoRepository, buildClient(restClientBuilder), notifier);
     }
 
     NexoraWebsiteSyncService(
@@ -43,9 +46,19 @@ public class NexoraWebsiteSyncService implements WebsiteSyncHook {
             VideoRepository videoRepository,
             RestClient restClient
     ) {
+        this(props, videoRepository, restClient, null);
+    }
+
+    NexoraWebsiteSyncService(
+            AppProperties props,
+            VideoRepository videoRepository,
+            RestClient restClient,
+            Notifier notifier
+    ) {
         this.props = props;
         this.videoRepository = videoRepository;
         this.restClient = restClient;
+        this.notifier = notifier;
     }
 
     private static RestClient buildClient(RestClient.Builder builder) {
@@ -96,6 +109,13 @@ public class NexoraWebsiteSyncService implements WebsiteSyncHook {
         } catch (Exception ex) {
             // Website sync failure falls back to affiliateLink in captions rather than blocking social posts.
             log.warn("Nexora website sync failed for video {}: {}", video.getId(), ex.getClass().getSimpleName());
+            if (notifier != null) {
+                String label = StringUtils.hasText(video.getProductName())
+                        ? video.getProductName().trim()
+                        : video.getId().toString();
+                notifier.sendAlert("Nexora website sync failed for \"" + label + "\": "
+                        + ex.getClass().getSimpleName() + ". Using affiliate link fallback.");
+            }
         }
     }
 

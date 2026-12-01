@@ -124,6 +124,7 @@ public class TelegramUpdateHandler {
                 }
                 case "/skip" -> handleSkip(chatId);
                 case "/postnow" -> telegram.sendMessage(chatId, postingTrigger.triggerPostNow());
+                case "/autopost" -> handleAutoPost(tokens, chatId);
                 case "/report" -> telegram.sendMessage(chatId, reportTrigger.sendReportNow());
                 case "/brand" -> handleBrand(tokens, rawText, chatId);
                 case "/status" -> handleStatus(chatId);
@@ -210,6 +211,16 @@ public class TelegramUpdateHandler {
         telegram.sendMessage(chatId, "Skipped \"" + name + "\". Remaining approved queue: " + remaining + ".");
     }
 
+    private void handleAutoPost(String[] tokens, String chatId) {
+        if (tokens.length != 2 || (!"on".equalsIgnoreCase(tokens[1]) && !"off".equalsIgnoreCase(tokens[1]))) {
+            telegram.sendMessage(chatId, "Usage: /autopost on | /autopost off");
+            return;
+        }
+        boolean enable = "on".equalsIgnoreCase(tokens[1]);
+        settingsService.setAutoPublish(enable);
+        telegram.sendMessage(chatId, "Auto Post is now " + (enable ? "ON" : "OFF") + ".");
+    }
+
     private void handleBrand(String[] tokens, String rawText, String chatId) {
         if (tokens.length < 2) {
             telegram.sendMessage(chatId, "Usage: /brand @yourhandle (or /brand clear)");
@@ -238,6 +249,7 @@ public class TelegramUpdateHandler {
 
         StringBuilder sb = new StringBuilder();
         sb.append("Status: ").append(settings.isPaused() ? "PAUSED" : "RUNNING").append("\n");
+        sb.append("Auto Post: ").append(settings.isAutoPublish() ? "ON" : "OFF").append("\n");
         sb.append("Posts/day: ").append(settings.getPostsPerDay()).append("\n");
         sb.append("Today's slots (IST): ").append(todaySlots.isEmpty() ? "None" : String.join(", ", todaySlots)).append("\n");
         sb.append("Next slot (IST): ").append(nextSlot).append("\n");
@@ -267,6 +279,15 @@ public class TelegramUpdateHandler {
             return;
         }
         String[] parts = data.split(":");
+        if (parts.length < 2) {
+            return;
+        }
+
+        if ("sched".equals(parts[0])) {
+            handleScheduleCallback(callback, ownerChatId, parts);
+            return;
+        }
+
         if (parts.length < 3 || !"draft".equals(parts[0])) {
             return;
         }
@@ -306,6 +327,34 @@ public class TelegramUpdateHandler {
             telegram.sendMessage(ownerChatId, "Action error: " + ex.getMessage());
         } catch (Exception ex) {
             log.warn("Telegram callback failed: {}", ex.getMessage());
+            telegram.answerCallbackQuery(callback.id(), "Failed");
+        }
+    }
+
+    private void handleScheduleCallback(TelegramCallbackQuery callback, String ownerChatId, String[] parts) {
+        try {
+            switch (parts[1]) {
+                case "postnow" -> {
+                    telegram.answerCallbackQuery(callback.id(), "Posting now...");
+                    telegram.clearInlineKeyboard(ownerChatId, callback.message().messageId());
+                    String result = postingTrigger.triggerPostNow();
+                    telegram.sendMessage(ownerChatId, result);
+                }
+                case "autopost" -> {
+                    if (parts.length < 3) {
+                        telegram.answerCallbackQuery(callback.id(), "Invalid option");
+                        return;
+                    }
+                    boolean enable = "on".equalsIgnoreCase(parts[2]);
+                    settingsService.setAutoPublish(enable);
+                    telegram.answerCallbackQuery(callback.id(), "Auto Post " + (enable ? "ON" : "OFF"));
+                    telegram.clearInlineKeyboard(ownerChatId, callback.message().messageId());
+                    telegram.sendMessage(ownerChatId, "Auto Post is now " + (enable ? "ON" : "OFF") + ".");
+                }
+                default -> telegram.answerCallbackQuery(callback.id(), "Unsupported action");
+            }
+        } catch (Exception ex) {
+            log.warn("Schedule callback failed: {}", ex.getMessage());
             telegram.answerCallbackQuery(callback.id(), "Failed");
         }
     }
@@ -355,6 +404,7 @@ public class TelegramUpdateHandler {
                 /resume - Resume scheduled posting
                 /skip - Skip next queued video
                 /postnow - Post next queued video now
+                /autopost on|off - Toggle scheduled Auto Post
                 /report - Send analytics report now
                 /brand @handle - Set brand mention handle
                 /status - Show current status & last run
