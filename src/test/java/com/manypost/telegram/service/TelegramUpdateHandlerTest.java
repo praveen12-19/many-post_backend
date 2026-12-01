@@ -230,7 +230,7 @@ class TelegramUpdateHandlerTest {
         @Override public String provider() { return "cloudinary"; }
         @Override public DirectUploadParams createDirectUploadParams(String folder, String publicId, String contentType) { return null; }
         @Override public StorageUploadResult upload(String folder, String publicId, Path file, StorageResourceType resourceType) {
-            return new StorageUploadResult(folder + "/" + publicId, "https://cdn/" + folder + "/" + publicId + ".jpg", 10L);
+            return new StorageUploadResult(folder + "/" + publicId, "https://cdn/" + folder + "/" + publicId + ".jpg");
         }
         @Override public void download(String keyOrUrl, Path dest, StorageResourceType resourceType) {
             try { Files.writeString(dest, "img"); } catch (IOException ignored) {}
