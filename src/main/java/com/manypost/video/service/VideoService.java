@@ -16,6 +16,7 @@ import com.manypost.storage.StorageLimits;
 import com.manypost.storage.StorageResourceType;
 import com.manypost.storage.StorageService;
 import com.manypost.telegram.service.Notifier;
+import com.manypost.video.dto.CandidateImage;
 import com.manypost.video.dto.RegisterVideoRequest;
 import com.manypost.video.dto.UploadSignatureRequest;
 import com.manypost.video.dto.UploadSignatureResponse;
@@ -23,13 +24,18 @@ import com.manypost.video.dto.VideoResponse;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +47,7 @@ import org.springframework.util.StringUtils;
 public class VideoService {
 
     public static final String VIDEOS_FOLDER = "videos";
+    private static final Logger log = LoggerFactory.getLogger(VideoService.class);
 
     private final VideoRepository videoRepository;
     private final StorageService storageService;
@@ -50,9 +57,10 @@ public class VideoService {
     private final PostRunRepository postRunRepository;
     private final SettingsService settingsService;
     private final Notifier notifier;
+    private final Executor storageCleanupExecutor;
 
     public VideoService(VideoRepository videoRepository, StorageService storageService, Clock clock) {
-        this(videoRepository, storageService, clock, null, null, null, null, null);
+        this(videoRepository, storageService, clock, null, null, null, null, null, Runnable::run);
     }
 
     public VideoService(
@@ -61,9 +69,9 @@ public class VideoService {
             Clock clock,
             PostRepository postRepository,
             PostStatRepository postStatRepository,
-            PostRunRepository postRunRepository
-    ) {
-        this(videoRepository, storageService, clock, postRepository, postStatRepository, postRunRepository, null, null);
+            PostRunRepository postRunRepository) {
+        this(videoRepository, storageService, clock, postRepository, postStatRepository, postRunRepository, null, null,
+                Runnable::run);
     }
 
     @Autowired
@@ -75,8 +83,21 @@ public class VideoService {
             PostStatRepository postStatRepository,
             PostRunRepository postRunRepository,
             SettingsService settingsService,
-            Notifier notifier
-    ) {
+            Notifier notifier) {
+        this(videoRepository, storageService, clock, postRepository, postStatRepository, postRunRepository,
+                settingsService, notifier, CompletableFuture::runAsync);
+    }
+
+    VideoService(
+            VideoRepository videoRepository,
+            StorageService storageService,
+            Clock clock,
+            PostRepository postRepository,
+            PostStatRepository postStatRepository,
+            PostRunRepository postRunRepository,
+            SettingsService settingsService,
+            Notifier notifier,
+            Executor storageCleanupExecutor) {
         this.videoRepository = videoRepository;
         this.storageService = storageService;
         this.clock = clock;
@@ -85,6 +106,7 @@ public class VideoService {
         this.postRunRepository = postRunRepository;
         this.settingsService = settingsService;
         this.notifier = notifier;
+        this.storageCleanupExecutor = storageCleanupExecutor != null ? storageCleanupExecutor : Runnable::run;
     }
 
     public UploadSignatureResponse createUploadSignature(UploadSignatureRequest request) {
@@ -102,8 +124,7 @@ public class VideoService {
                 params.signature(),
                 params.folder(),
                 params.publicId(),
-                params.uploadUrl()
-        );
+                params.uploadUrl());
     }
 
     @Transactional
@@ -184,7 +205,8 @@ public class VideoService {
             throw new ValidationException("orderedIds contains duplicate entries");
         }
 
-        List<VideoEntity> approved = videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
+        List<VideoEntity> approved = videoRepository
+                .findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
         Map<UUID, VideoEntity> approvedMap = approved.stream()
                 .collect(Collectors.toMap(VideoEntity::getId, Function.identity()));
 
@@ -210,9 +232,10 @@ public class VideoService {
                 .orElseThrow(() -> new NotFoundException("Video not found: " + id));
 
         boolean wasQueued = entity.getStatus() == VideoStatus.APPROVED;
-        if (entity.getVideoDeletedAt() == null && StringUtils.hasText(entity.getStorageKey())) {
-            storageService.delete(entity.getStorageKey(), StorageResourceType.VIDEO, true);
-        }
+        String videoKeyToDelete = (entity.getVideoDeletedAt() == null && StringUtils.hasText(entity.getStorageKey()))
+                ? entity.getStorageKey()
+                : null;
+        List<String> imageKeysToDelete = collectImageKeysToDelete(entity);
 
         if (postRepository != null) {
             List<PostEntity> linkedPosts = postRepository.findByVideoId(id);
@@ -239,6 +262,42 @@ public class VideoService {
             compactQueuePositions();
             checkLowQueueAlert();
         }
+
+        if (videoKeyToDelete != null || !imageKeysToDelete.isEmpty()) {
+            storageCleanupExecutor.execute(() -> cleanupStorageAssets(videoKeyToDelete, imageKeysToDelete));
+        }
+    }
+
+    private List<String> collectImageKeysToDelete(VideoEntity entity) {
+        Set<String> keys = new HashSet<>();
+        if (StringUtils.hasText(entity.getImageKey())) {
+            keys.add(entity.getImageKey());
+        }
+        if (entity.getCandidateImages() != null) {
+            for (CandidateImage candidate : entity.getCandidateImages()) {
+                if (candidate != null && StringUtils.hasText(candidate.storageKey())) {
+                    keys.add(candidate.storageKey());
+                }
+            }
+        }
+        return new ArrayList<>(keys);
+    }
+
+    private void cleanupStorageAssets(String videoKey, List<String> imageKeys) {
+        if (videoKey != null) {
+            try {
+                storageService.delete(videoKey, StorageResourceType.VIDEO, true);
+            } catch (Exception ex) {
+                log.warn("Async video storage cleanup failed for {}: {}", videoKey, ex.getMessage());
+            }
+        }
+        for (String imgKey : imageKeys) {
+            try {
+                storageService.delete(imgKey, StorageResourceType.IMAGE, true);
+            } catch (Exception ex) {
+                log.warn("Async image storage cleanup failed for {}: {}", imgKey, ex.getMessage());
+            }
+        }
     }
 
     private void checkLowQueueAlert() {
@@ -257,7 +316,8 @@ public class VideoService {
     }
 
     private void compactQueuePositions() {
-        List<VideoEntity> remaining = videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
+        List<VideoEntity> remaining = videoRepository
+                .findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
         for (int i = 0; i < remaining.size(); i++) {
             VideoEntity item = remaining.get(i);
             int expected = i + 1;

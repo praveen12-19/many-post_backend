@@ -27,14 +27,14 @@ public class TemplateCaptionService implements CaptionService {
 
         return switch (platform) {
             case INSTAGRAM -> CaptionFormatter.formatInstagram(
-                    "New pick: " + name,
+                    "New favourite alert! ✨",
                     desc,
                     baseTags,
                     video,
                     settings
             );
             case YOUTUBE -> CaptionFormatter.formatYouTube(
-                    name,
+                    "✨ " + name + " ❤️",
                     desc,
                     List.of("Nexora Collections", "Meesho Finds", name, "Shorts"),
                     baseTags,

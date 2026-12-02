@@ -57,6 +57,14 @@ class CaptionServiceTest {
         CompositeCaptionService service = new CompositeCaptionService(gemini, new TemplateCaptionService());
 
         GeneratedCaption cap = service.generate(video, Platform.INSTAGRAM, settings);
+        assertTrue(cap.body().contains("Cotton Kurti Set"));
+        assertTrue(cap.body().contains("Follow and Comment \"Link\" to get the Product Link"));
+        assertTrue(cap.body().indexOf("Follow and Comment \"Link\" to get the Product Link") > cap.body().indexOf("Cotton Kurti Set"));
+        assertTrue(cap.body().contains("#Kurtis"));
+        assertTrue(cap.body().contains("#CottonKurtiSet"));
+        assertTrue(cap.body().contains("❤️"));
+        assertTrue(cap.body().contains("😊"));
+        assertTrue(cap.body().contains("🔗"));
         assertTrue(cap.body().contains("Link in bio"));
         assertTrue(cap.body().contains("@meesho"));
         assertTrue(cap.body().contains("@meeshoapp"));
@@ -88,6 +96,10 @@ class CaptionServiceTest {
         assertTrue(cap.title().contains("#Shorts"));
         assertTrue(cap.title().length() <= 100);
         assertEquals(5, cap.tags().size());
+        assertTrue(cap.body().contains("See this printed kurti set in action."));
+        assertTrue(cap.body().contains("Subscribe to our channel for more collection videos"));
+        assertTrue(cap.body().contains("#Kurtis"));
+        assertTrue(cap.body().contains("#CottonKurtiSet"));
         assertTrue(cap.body().contains("https://nexora-collection.vercel.app/products/cotton-kurti"));
         assertFalse(cap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(cap.body().contains("@meesho"));
@@ -112,9 +124,16 @@ class CaptionServiceTest {
         assertTrue(fbCap.body().contains("@meeshoapp"));
         assertTrue(fbCap.body().contains("@meeshocreatorclub"));
         assertTrue(fbCap.body().contains("Affiliate link"));
+        assertTrue(fbCap.body().contains("❤️"));
+        assertTrue(fbCap.body().contains("😊"));
+        assertTrue(fbCap.body().contains("🔗"));
+        assertTrue(fbCap.body().contains("#Kurtis"));
 
         GeneratedCaption ytCap = service.generate(video, Platform.YOUTUBE, settings);
         assertTrue(ytCap.title().contains("#Shorts"));
+        assertTrue(ytCap.body().contains("❤️"));
+        assertTrue(ytCap.body().contains("😊"));
+        assertTrue(ytCap.body().contains("🔗"));
         assertFalse(ytCap.body().contains("@meeshoapp"));
         assertFalse(ytCap.body().contains("@meeshocreatorclub"));
     }

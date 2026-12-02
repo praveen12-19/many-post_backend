@@ -1,6 +1,5 @@
 package com.manypost.caption;
 
-import com.manypost.common.domain.Platform;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.video.entity.VideoEntity;
 import java.util.ArrayList;
@@ -17,7 +16,8 @@ final class CaptionFormatter {
     static final String DISCLOSURE = "Affiliate link · #ad";
     static final List<String> MEESHO_PARTNER_HANDLES = List.of("@meeshoapp", "@meeshocreatorclub");
 
-    private CaptionFormatter() {}
+    private CaptionFormatter() {
+    }
 
     static String resolveTargetUrl(VideoEntity video) {
         if (StringUtils.hasText(video.getWebsiteProductUrl())) {
@@ -39,24 +39,34 @@ final class CaptionFormatter {
             String body,
             List<String> hashtags,
             VideoEntity video,
-            SettingsEntity settings
-    ) {
+            SettingsEntity settings) {
         String cleanHook = safeLine(hook);
         String cleanBody = safeLine(body);
-        String header = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
+        String productName = safeLine(video != null ? video.getProductName() : null);
+
+        List<String> headerParts = new ArrayList<>();
+        if (StringUtils.hasText(productName)) {
+            headerParts.add("✨ " + productName + " ❤️😊");
+        }
+        headerParts.add("🔗 Follow and Comment \"Link\" to get the Product Link");
+        String copyText = StringUtils.hasText(cleanHook) && StringUtils.hasText(cleanBody)
                 ? cleanHook + "\n\n" + cleanBody
                 : (StringUtils.hasText(cleanHook) ? cleanHook : cleanBody);
+        if (StringUtils.hasText(copyText)) {
+            headerParts.add(copyText);
+        }
+        String header = String.join("\n\n", headerParts);
 
         String targetUrl = resolveTargetUrl(video);
-        String tagLine = formatHashtags(hashtags, 5, 10, settings.getBrandHandle());
+        String tagLine = formatHashtags(hashtags, 5, 10, settings.getBrandHandle(), video);
         String mentions = buildSocialMentions(header, settings.getBrandHandle());
 
         List<String> footerLines = new ArrayList<>();
         if (StringUtils.hasText(targetUrl)) {
-            footerLines.add("Link in bio to shop!");
+            footerLines.add("🔗 Link in bio to shop! 😊");
         }
         if (StringUtils.hasText(mentions)) {
-            footerLines.add("Featured: " + mentions);
+            footerLines.add("✨ Featured: " + mentions);
         }
         if (StringUtils.hasText(targetUrl)) {
             footerLines.add(DISCLOSURE);
@@ -76,22 +86,26 @@ final class CaptionFormatter {
             List<String> rawTags,
             List<String> hashtags,
             VideoEntity video,
-            SettingsEntity settings
-    ) {
+            SettingsEntity settings) {
         String title = buildYouTubeTitle(rawTitle, video.getProductName());
         String targetUrl = resolveTargetUrl(video);
         String handle = normalizeHandle(settings.getBrandHandle());
-        String tagLine = formatHashtags(hashtags, 3, 5, settings.getBrandHandle());
+        String tagLine = formatHashtags(hashtags, 5, 8, settings.getBrandHandle(), video);
+
+        String aboutText = StringUtils.hasText(rawDescription)
+                ? rawDescription.trim()
+                : (video != null && StringUtils.hasText(video.getDescription()) ? video.getDescription().trim() : "");
 
         StringBuilder sb = new StringBuilder();
-        if (StringUtils.hasText(rawDescription)) {
-            sb.append(rawDescription.trim()).append("\n\n");
+        if (StringUtils.hasText(aboutText)) {
+            sb.append("❤️ ").append(aboutText).append(" 😊\n\n");
         }
+        sb.append("🔔 Subscribe to our channel for more collection videos! ✨\n\n");
         if (StringUtils.hasText(targetUrl)) {
-            sb.append("Shop here: ").append(targetUrl).append("\n");
+            sb.append("🔗 Shop here: ").append(targetUrl).append("\n");
         }
         if (StringUtils.hasText(handle)) {
-            sb.append("Source: ").append(handle).append("\n");
+            sb.append("✨ Source: ").append(handle).append("\n");
         }
         if (StringUtils.hasText(targetUrl)) {
             sb.append(DISCLOSURE);
@@ -108,22 +122,21 @@ final class CaptionFormatter {
             String rawCaption,
             List<String> hashtags,
             VideoEntity video,
-            SettingsEntity settings
-    ) {
+            SettingsEntity settings) {
         String cleanCaption = safeLine(rawCaption);
         String targetUrl = resolveTargetUrl(video);
         String mentions = buildSocialMentions(cleanCaption, settings.getBrandHandle());
-        String tagLine = formatHashtags(hashtags, 3, 6, settings.getBrandHandle());
+        String tagLine = formatHashtags(hashtags, 3, 6, settings.getBrandHandle(), video);
 
         StringBuilder sb = new StringBuilder();
         if (StringUtils.hasText(cleanCaption)) {
-            sb.append(cleanCaption).append("\n\n");
+            sb.append("❤️ ").append(cleanCaption).append(" 😊\n\n");
         }
         if (StringUtils.hasText(targetUrl)) {
-            sb.append("Shop now: ").append(targetUrl).append("\n");
+            sb.append("🔗 Shop now: ").append(targetUrl).append("\n");
         }
         if (StringUtils.hasText(mentions)) {
-            sb.append("Brand: ").append(mentions).append("\n");
+            sb.append("✨ Brand: ").append(mentions).append("\n");
         }
         if (StringUtils.hasText(targetUrl)) {
             sb.append(DISCLOSURE);
@@ -185,34 +198,82 @@ final class CaptionFormatter {
                         tags.add(clean);
                     }
                 }
-                if (tags.size() >= max) break;
+                if (tags.size() >= max)
+                    break;
             }
         }
         return new ArrayList<>(tags);
     }
 
-    private static String formatHashtags(List<String> raw, int minCount, int maxCount, String brandHandle) {
+    private static String formatHashtags(
+            List<String> raw,
+            int minCount,
+            int maxCount,
+            String brandHandle,
+            VideoEntity video) {
         Set<String> tags = new LinkedHashSet<>();
-        if (raw != null) {
-            for (String item : raw) {
-                if (StringUtils.hasText(item)) {
-                    String clean = item.trim().replaceAll("\\s+", "");
-                    if (!clean.startsWith("#")) clean = "#" + clean;
-                    if (clean.length() > 1) tags.add(clean);
-                }
-                if (tags.size() >= maxCount) break;
+        if (video != null) {
+            addDerivedHashtag(tags, video.getCategory(), maxCount);
+            if (StringUtils.hasText(video.getGender()) && StringUtils.hasText(video.getCategory())) {
+                addDerivedHashtag(tags, video.getGender() + video.getCategory(), maxCount);
+            } else {
+                addDerivedHashtag(tags, video.getGender(), maxCount);
+            }
+            if (StringUtils.hasText(video.getProductName())) {
+                addDerivedHashtag(tags, video.getProductName(), maxCount);
             }
         }
-        List<String> defaults = List.of("#NexoraCollections", "#MeeshoFinds", "#TrendingNow", "#StyleInspo", "#FashionFinds");
+        if (raw != null) {
+            for (String item : raw) {
+                if (tags.size() >= maxCount)
+                    break;
+                addHashtagToken(tags, item, maxCount);
+            }
+        }
+        List<String> defaults = List.of("#NexoraCollections", "#MeeshoFinds", "#TrendingNow", "#StyleInspo",
+                "#FashionFinds");
         for (String def : defaults) {
-            if (tags.size() >= minCount) break;
+            if (tags.size() >= minCount || tags.size() >= maxCount)
+                break;
             tags.add(def);
         }
         return String.join(" ", tags);
     }
 
+    private static void addDerivedHashtag(Set<String> tags, String source, int maxCount) {
+        if (!StringUtils.hasText(source) || tags.size() >= maxCount) {
+            return;
+        }
+        StringBuilder camel = new StringBuilder("#");
+        for (String token : source.trim().split("[^A-Za-z0-9]+")) {
+            if (!token.isEmpty()) {
+                camel.append(Character.toUpperCase(token.charAt(0)));
+                if (token.length() > 1) {
+                    camel.append(token.substring(1));
+                }
+            }
+        }
+        if (camel.length() > 2 && camel.length() <= 30) {
+            tags.add(camel.toString());
+        }
+    }
+
+    private static void addHashtagToken(Set<String> tags, String item, int maxCount) {
+        if (!StringUtils.hasText(item) || tags.size() >= maxCount) {
+            return;
+        }
+        String clean = item.trim().replaceAll("[^A-Za-z0-9_#]+", "");
+        if (!clean.startsWith("#")) {
+            clean = "#" + clean;
+        }
+        if (clean.length() > 1) {
+            tags.add(clean);
+        }
+    }
+
     private static String safeLine(String raw) {
-        if (!StringUtils.hasText(raw)) return "";
+        if (!StringUtils.hasText(raw))
+            return "";
         return raw.replaceAll("https?://\\S+", "").trim();
     }
 

@@ -9,7 +9,7 @@ Brand Handle: {{BRAND_HANDLE}}
 
 Return ONLY valid JSON:
 {
-  "caption": "1-3 engaging sentences describing the product and naturally tagging @meeshoapp and @meeshocreatorclub without inventing price/fabric/offers",
-  "hashtags": ["3 to 6 hashtags"]
+  "caption": "1-3 engaging sentences describing the product with warm emojis (❤️ 😊 ✨) and naturally tagging @meeshoapp and @meeshocreatorclub without inventing price/fabric/offers",
+  "hashtags": ["3 to 6 relevant product/category hashtags"]
 }
 Do NOT include raw URLs in "caption". Tag @meeshoapp and @meeshocreatorclub naturally in "caption".

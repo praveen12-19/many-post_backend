@@ -171,6 +171,77 @@ class VideoProcessingServiceTest {
         assertNotNull(updated.getErrorMessage());
     }
 
+    @Test
+    void processVideo_keepsVideoInDraftWhenAutoPublishOnButAssignedSlotWithin30Mins() {
+        VideoServiceTest.FakeVideoRepository videoRepo = new VideoServiceTest.FakeVideoRepository();
+        UUID id = UUID.randomUUID();
+        VideoEntity video = new VideoEntity();
+        video.setId(id);
+        video.setStorageKey("videos/" + id);
+        video.setPublicUrl("https://res.cloudinary.com/demo/video/upload/videos/" + id + ".mp4");
+        video.setAffiliateLink("https://meesho.com/1");
+        video.setStatus(VideoStatus.UPLOADED);
+        video.setCreatedAt(Instant.parse("2026-12-02T14:15:00Z")); // 19:45 IST
+        videoRepo.save(video);
+
+        StorageService stubStorage = new StubProcessingStorage();
+        String ffprobeJson = """
+                {
+                  "streams": [{ "codec_type": "video", "width": 1080, "height": 1920 }],
+                  "format": { "duration": "14.2" }
+                }
+                """;
+        FfmpegService ffmpegService = new FfmpegService(
+                (cmd, timeout) -> {
+                    if (cmd.contains("ffprobe")) {
+                        return new MediaCommandRunner.CommandResult(0, ffprobeJson, "");
+                    }
+                    try {
+                        Files.writeString(Path.of(cmd.getLast()), "fake-jpg");
+                    } catch (Exception ignored) {}
+                    return new MediaCommandRunner.CommandResult(0, "", "");
+                },
+                new ObjectMapper(),
+                TEST_PROPS
+        );
+
+        SettingsEntity settings = new SettingsEntity();
+        settings.setId(1);
+        settings.setAutoPublish(true);
+        settings.setPostTimes(List.of("20:00"));
+        settings.setImageSecond(BigDecimal.valueOf(2.0));
+        settings.setCategories(List.of("Kurtis", "Sarees"));
+        settings.setGenders(List.of("Women", "Men"));
+        // 19:45 IST (only 15 mins before 20:00 IST allocated slot -> < 30 mins!)
+        Clock clock = Clock.fixed(Instant.parse("2026-12-02T14:15:00Z"), ZoneId.of("Asia/Kolkata"));
+        SettingsService settingsService = new SettingsService(new StubSettingsRepo(settings), clock);
+
+        PromptTemplateLoader loader = new PromptTemplateLoader();
+        loader.loadAll();
+        ProductDraftService productDraftService = new ProductDraftService(
+                (prompt, images) -> """
+                        {
+                          "productName": "Printed Cotton Kurti",
+                          "category": "Kurtis",
+                          "gender": "Women",
+                          "description": "Printed kurti shown in video. Clean everyday fit."
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+
+        VideoService videoService = new VideoService(videoRepo, stubStorage, clock);
+        DraftService draftService = new DraftService(videoRepo, videoService, settingsService, stubStorage, ffmpegService, productDraftService, clock);
+        VideoProcessingService service = new VideoProcessingService(
+                videoRepo, stubStorage, ffmpegService, settingsService, productDraftService, draftService, noopNotifier(), null, clock
+        );
+        service.processVideo(id);
+
+        VideoEntity updated = videoRepo.findById(id).orElseThrow();
+        assertEquals(VideoStatus.DRAFT, updated.getStatus());
+    }
+
     private Notifier noopNotifier() {
         return new Notifier(new TelegramGateway() {
             @Override public boolean isConfigured() { return false; }

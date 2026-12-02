@@ -5,6 +5,7 @@ import com.manypost.media.FfmpegService;
 import com.manypost.media.VideoProbeResult;
 import com.manypost.product.service.DraftService;
 import com.manypost.product.service.ProductDraftService;
+import com.manypost.scheduler.repository.PostRunRepository;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.settings.service.SettingsService;
 import com.manypost.storage.StorageResourceType;
@@ -18,12 +19,17 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -31,6 +37,7 @@ import org.springframework.util.StringUtils;
 public class VideoProcessingService {
 
     private static final Logger log = LoggerFactory.getLogger(VideoProcessingService.class);
+    private static final long MIN_LEAD_MINUTES_FOR_AUTO_APPROVE = 30L;
 
     private final VideoRepository videoRepository;
     private final StorageService storageService;
@@ -39,6 +46,8 @@ public class VideoProcessingService {
     private final ProductDraftService productDraftService;
     private final DraftService draftService;
     private final Notifier notifier;
+    private final PostRunRepository postRunRepository;
+    private final Clock clock;
 
     public VideoProcessingService(
             VideoRepository videoRepository,
@@ -49,6 +58,22 @@ public class VideoProcessingService {
             DraftService draftService,
             Notifier notifier
     ) {
+        this(videoRepository, storageService, ffmpegService, settingsService,
+                productDraftService, draftService, notifier, null, null);
+    }
+
+    @Autowired
+    public VideoProcessingService(
+            VideoRepository videoRepository,
+            StorageService storageService,
+            FfmpegService ffmpegService,
+            SettingsService settingsService,
+            ProductDraftService productDraftService,
+            DraftService draftService,
+            Notifier notifier,
+            PostRunRepository postRunRepository,
+            Clock clock
+    ) {
         this.videoRepository = videoRepository;
         this.storageService = storageService;
         this.ffmpegService = ffmpegService;
@@ -56,6 +81,8 @@ public class VideoProcessingService {
         this.productDraftService = productDraftService;
         this.draftService = draftService;
         this.notifier = notifier;
+        this.postRunRepository = postRunRepository;
+        this.clock = clock;
     }
 
     public void processVideo(UUID videoId) {
@@ -124,13 +151,21 @@ public class VideoProcessingService {
             video.setErrorMessage(null);
             VideoEntity saved = videoRepository.save(video);
 
-            if (settings.isAutoPublish() && !video.isNeedsReview()) {
+            String shortNoticeSlot = findAssignedSlotWithinLeadWindow(settings, MIN_LEAD_MINUTES_FOR_AUTO_APPROVE);
+            if (settings.isAutoPublish() && !video.isNeedsReview() && shortNoticeSlot == null) {
                 draftService.approveDraft(video.getId(), null);
                 String title = StringUtils.hasText(saved.getProductName())
                         ? saved.getProductName()
                         : saved.getStorageKey();
                 notifier.sendAlert("Auto-published draft \"" + title + "\" to Approved queue.");
             } else {
+                if (settings.isAutoPublish() && shortNoticeSlot != null) {
+                    String title = StringUtils.hasText(saved.getProductName())
+                            ? saved.getProductName()
+                            : saved.getStorageKey();
+                    notifier.sendAlert("Kept \"" + title + "\" in Drafts for review because its allocated slot ("
+                            + shortNoticeSlot + " IST) is less than 30 minutes away.");
+                }
                 notifier.sendDraftForApproval(saved);
             }
         } catch (Exception ex) {
@@ -143,6 +178,33 @@ public class VideoProcessingService {
         } finally {
             deleteRecursively(tempDir);
         }
+    }
+
+    private String findAssignedSlotWithinLeadWindow(SettingsEntity settings, long minLeadMinutes) {
+        if (clock == null) {
+            return null;
+        }
+        LocalDate todayIst = LocalDate.now(clock);
+        LocalTime nowIst = LocalTime.now(clock);
+        List<String> todaySlots = settingsService.computeTodaySlots(settings, todayIst, nowIst);
+        long approvedAhead = videoRepository.countByStatus(VideoStatus.APPROVED);
+
+        List<String> upcomingUnrunSlots = todaySlots.stream()
+                .filter(s -> {
+                    LocalTime t = LocalTime.parse(s.trim());
+                    return !t.isBefore(nowIst)
+                            && (postRunRepository == null || !postRunRepository.existsByRunDateAndSlot(todayIst, s));
+                })
+                .sorted(Comparator.comparing(s -> LocalTime.parse(s.trim())))
+                .toList();
+
+        if (approvedAhead >= upcomingUnrunSlots.size()) {
+            return null;
+        }
+        String assignedSlot = upcomingUnrunSlots.get((int) approvedAhead);
+        LocalTime assignedTime = LocalTime.parse(assignedSlot.trim());
+        long minutesUntil = ChronoUnit.MINUTES.between(nowIst, assignedTime);
+        return minutesUntil < minLeadMinutes ? assignedSlot : null;
     }
 
     private String truncate(String msg, int maxLen) {
