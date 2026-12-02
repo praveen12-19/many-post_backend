@@ -3,7 +3,7 @@ services:
     name: many-post-backend
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
     envVars:
       - key: SPRING_PROFILES_ACTIVE

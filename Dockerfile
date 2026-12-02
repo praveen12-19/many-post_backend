@@ -20,6 +20,6 @@ USER appuser
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-  CMD curl -fsS http://localhost:8080/api/health || exit 1
+  CMD sh -c 'curl -fsS "http://localhost:${PORT:-8080}/api/health" || exit 1'
 
-ENTRYPOINT ["java", "-Duser.timezone=UTC", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=65.0", "-Duser.timezone=UTC", "-jar", "/app/app.jar"]
