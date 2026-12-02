@@ -218,6 +218,14 @@ class VideoAnalyticsServiceTest {
         }
 
         @Override
+        public List<PostStatEntity> findByPostIdInOrderByCollectedAtAsc(java.util.Collection<UUID> postIds) {
+            return list.stream()
+                    .filter(s -> postIds.contains(s.getPostId()))
+                    .sorted(Comparator.comparing(PostStatEntity::getCollectedAt))
+                    .toList();
+        }
+
+        @Override
         public void deleteByPostIdIn(java.util.Collection<UUID> postIds) {
             list.removeIf(s -> postIds.contains(s.getPostId()));
         }
@@ -234,7 +242,11 @@ class VideoAnalyticsServiceTest {
         @Override public PostStatEntity getReferenceById(UUID id) { return null; }
         @Override public <S extends PostStatEntity> List<S> findAll(Example<S> example) { return List.of(); }
         @Override public <S extends PostStatEntity> List<S> findAll(Example<S> example, Sort sort) { return List.of(); }
-        @Override public <S extends PostStatEntity> List<S> saveAll(Iterable<S> entities) { return List.of(); }
+        @Override public <S extends PostStatEntity> List<S> saveAll(Iterable<S> entities) {
+            List<S> saved = new ArrayList<>();
+            for (S e : entities) { list.add(e); saved.add(e); }
+            return saved;
+        }
         @Override public List<PostStatEntity> findAll() { return list; }
         @Override public List<PostStatEntity> findAllById(Iterable<UUID> ids) { return List.of(); }
         @Override public Optional<PostStatEntity> findById(UUID id) { return Optional.empty(); }

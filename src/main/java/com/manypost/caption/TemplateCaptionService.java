@@ -17,13 +17,17 @@ public class TemplateCaptionService implements CaptionService {
                 ? video.getDescription().trim()
                 : "Check out this new pick from Nexora Collections.";
 
-        List<String> baseTags = List.of(
-                "#NexoraCollections",
+        List<String> baseTags = new java.util.ArrayList<>();
+        if (StringUtils.hasText(video.getCategory())) {
+            baseTags.add(video.getCategory().trim());
+        }
+        baseTags.addAll(List.of(
                 "#MeeshoFinds",
-                "#Trending",
-                "#ShopNow",
-                "#StyleFinds"
-        );
+                "#WomensFashion",
+                "#TrendingReels",
+                "#OOTD",
+                "#StyleInspo"
+        ));
 
         return switch (platform) {
             case INSTAGRAM -> CaptionFormatter.formatInstagram(
@@ -42,7 +46,7 @@ public class TemplateCaptionService implements CaptionService {
                     settings
             );
             case FACEBOOK -> CaptionFormatter.formatFacebook(
-                    name + " — " + desc,
+                    "New favourite pick for your wardrobe! ✨\n\n" + desc,
                     baseTags,
                     video,
                     settings

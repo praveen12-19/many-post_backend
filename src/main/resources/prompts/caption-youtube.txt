@@ -12,5 +12,5 @@ Return ONLY valid JSON:
   "title": "catchy short title under 80 chars with a heart/sparkle emoji (without links)",
   "description": "2-3 clear sentences describing the dress/product featured in the video with warm emojis like ❤️ 😊 ✨, without inventing price/fabric/offers",
   "tags": ["up to 5 relevant search tags"],
-  "hashtags": ["5 to 8 relevant product/dress/category hashtags (with or without #)"]
+  "hashtags": ["5 high-reach, searchable 1-2 word YouTube Shorts hashtags relevant to the dress/product (no long mashed phrases)"]
 }

@@ -71,8 +71,11 @@ public class VideoController {
     }
 
     @GetMapping("/{id}/analytics")
-    public VideoAnalyticsResponse getVideoAnalytics(@PathVariable UUID id) {
-        return videoAnalyticsService.getVideoAnalytics(id);
+    public VideoAnalyticsResponse getVideoAnalytics(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "true") boolean refresh
+    ) {
+        return videoAnalyticsService.getVideoAnalytics(id, refresh);
     }
 
     @PostMapping("/{id}/skip")

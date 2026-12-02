@@ -16,7 +16,8 @@ public class PromptTemplateLoader {
             "product-details.txt",
             "caption-instagram.txt",
             "caption-youtube.txt",
-            "caption-facebook.txt"
+            "caption-facebook.txt",
+            "low-view-insights.txt"
     };
 
     private final Map<String, String> templates = new ConcurrentHashMap<>();

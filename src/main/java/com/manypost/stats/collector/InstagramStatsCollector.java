@@ -64,11 +64,10 @@ public class InstagramStatsCollector implements PlatformStatsCollector {
         long saves = 0L;
 
         try {
-            IgInsightsResponse insights = restClient.get()
-                    .uri(URI.create(GRAPH_BASE + "/" + mediaId
-                            + "/insights?metric=plays,saved,shares&access_token=" + token))
-                    .retrieve()
-                    .body(IgInsightsResponse.class);
+            IgInsightsResponse insights = fetchInsights(mediaId, "plays,saved,shares", token);
+            if (insights == null || insights.data() == null || insights.data().isEmpty()) {
+                insights = fetchInsights(mediaId, "views,saved,shares", token);
+            }
             if (insights != null && insights.data() != null) {
                 for (InsightItem item : insights.data()) {
                     long val = extractFirstValue(item);
@@ -80,11 +79,34 @@ public class InstagramStatsCollector implements PlatformStatsCollector {
                     }
                 }
             }
-        } catch (Exception ignored) {
-            // Very new reels (< 15 min) or insights restrictions should still keep like/comment counts.
+        } catch (Exception firstEx) {
+            try {
+                IgInsightsResponse fallbackInsights = fetchInsights(mediaId, "views,saved,shares", token);
+                if (fallbackInsights != null && fallbackInsights.data() != null) {
+                    for (InsightItem item : fallbackInsights.data()) {
+                        long val = extractFirstValue(item);
+                        switch (item.name() == null ? "" : item.name()) {
+                            case "plays", "views", "video_views" -> views = Math.max(views, val);
+                            case "saved" -> saves = val;
+                            case "shares" -> shares = val;
+                            default -> { }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Very new reels (< 15 min) or insights restrictions should still keep like/comment counts.
+            }
         }
 
         return new CollectedPostStats(views, likes, comments, shares, saves, null);
+    }
+
+    private IgInsightsResponse fetchInsights(String mediaId, String metrics, String token) {
+        return restClient.get()
+                .uri(URI.create(GRAPH_BASE + "/" + mediaId
+                        + "/insights?metric=" + metrics + "&access_token=" + token))
+                .retrieve()
+                .body(IgInsightsResponse.class);
     }
 
     @Override

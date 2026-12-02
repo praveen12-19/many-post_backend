@@ -108,14 +108,32 @@ public class Notifier {
         }
         sb.append("\nLink: ").append(nonBlank(video.getAffiliateLink(), "-"));
         if (StringUtils.hasText(video.getDescription())) {
-            String desc = video.getDescription().trim();
-            if (desc.length() > 300) {
-                desc = desc.substring(0, 297) + "...";
-            }
-            sb.append("\nDescription: ").append(desc);
+            sb.append("\nDescription: ").append(clip(video.getDescription(), 300));
         }
-        sb.append("\nID: ").append(video.getId());
+        if (StringUtils.hasText(video.getIgCaption())) {
+            sb.append("\n\nInstagram Caption:\n").append(clip(video.getIgCaption(), 650));
+        }
+        if (StringUtils.hasText(video.getFbCaption())) {
+            sb.append("\n\nFacebook Caption:\n").append(clip(video.getFbCaption(), 650));
+        }
+        if (StringUtils.hasText(video.getYtTitle()) || StringUtils.hasText(video.getYtDescription())) {
+            if (StringUtils.hasText(video.getYtTitle())) {
+                sb.append("\n\nYouTube Title: ").append(clip(video.getYtTitle(), 120));
+            }
+            if (StringUtils.hasText(video.getYtDescription())) {
+                sb.append("\nYouTube Description:\n").append(clip(video.getYtDescription(), 650));
+            }
+        }
+        sb.append("\n\nID: ").append(video.getId());
         return sb.toString();
+    }
+
+    private String clip(String value, int maxLen) {
+        String trimmed = value.trim();
+        if (trimmed.length() <= maxLen) {
+            return trimmed;
+        }
+        return trimmed.substring(0, Math.max(0, maxLen - 3)) + "...";
     }
 
     private List<List<InlineButton>> buildDraftButtons(VideoEntity video, int candidateCount) {

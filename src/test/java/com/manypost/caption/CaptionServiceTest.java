@@ -60,8 +60,10 @@ class CaptionServiceTest {
         assertTrue(cap.body().contains("Cotton Kurti Set"));
         assertTrue(cap.body().contains("Follow and Comment \"Link\" to get the Product Link"));
         assertTrue(cap.body().indexOf("Follow and Comment \"Link\" to get the Product Link") > cap.body().indexOf("Cotton Kurti Set"));
-        assertTrue(cap.body().contains("#Kurtis"));
-        assertTrue(cap.body().contains("#CottonKurtiSet"));
+        String lastLine = cap.body().substring(cap.body().lastIndexOf('\n') + 1).trim();
+        assertEquals(5, lastLine.split("\\s+").length);
+        assertTrue(lastLine.contains("#kurti"));
+        assertFalse(lastLine.contains("#CottonKurtiSet"));
         assertTrue(cap.body().contains("❤️"));
         assertTrue(cap.body().contains("😊"));
         assertTrue(cap.body().contains("🔗"));
@@ -73,6 +75,34 @@ class CaptionServiceTest {
         assertTrue(cap.body().contains("Affiliate link"));
         assertFalse(cap.body().contains("https://"));
         assertTrue(cap.body().length() <= 2200);
+    }
+
+    @Test
+    void facebookCaption_isSimpleScannableWithProductHeaderAndPartnerMentions() {
+        GeminiCaptionService gemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "caption": "Effortless everyday look you'll love! ✨\\nSoft printed pick on @meeshoapp with @meeshocreatorclub 💕",
+                          "hashtags": ["kurti", "fashion", "ootd", "meesho", "dailywear", "extra"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService service = new CompositeCaptionService(gemini, new TemplateCaptionService());
+
+        GeneratedCaption cap = service.generate(video, Platform.FACEBOOK, settings);
+        assertTrue(cap.body().startsWith("✨ Cotton Kurti Set ❤️😊"));
+        assertTrue(cap.body().contains("Effortless everyday look you'll love! ✨"));
+        assertTrue(cap.body().contains("@meesho"));
+        assertTrue(cap.body().contains("@meeshoapp"));
+        assertTrue(cap.body().contains("@meeshocreatorclub"));
+        assertEquals(1, cap.body().split("@meeshoapp", -1).length - 1);
+        assertEquals(1, cap.body().split("@meeshocreatorclub", -1).length - 1);
+        assertTrue(cap.body().contains("Shop now: https://meesho.com/kurti-123"));
+        assertTrue(cap.body().contains("Affiliate link"));
+        String lastLine = cap.body().substring(cap.body().lastIndexOf('\n') + 1).trim();
+        assertEquals(5, lastLine.split("\\s+").length);
     }
 
     @Test
@@ -99,7 +129,7 @@ class CaptionServiceTest {
         assertTrue(cap.body().contains("See this printed kurti set in action."));
         assertTrue(cap.body().contains("Subscribe to our channel for more collection videos"));
         assertTrue(cap.body().contains("#Kurtis"));
-        assertTrue(cap.body().contains("#CottonKurtiSet"));
+        assertTrue(cap.body().contains("#MeeshoFinds"));
         assertTrue(cap.body().contains("https://nexora-collection.vercel.app/products/cotton-kurti"));
         assertFalse(cap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(cap.body().contains("@meesho"));
@@ -119,6 +149,7 @@ class CaptionServiceTest {
         CompositeCaptionService service = new CompositeCaptionService(failingGemini, new TemplateCaptionService());
 
         GeneratedCaption fbCap = service.generate(video, Platform.FACEBOOK, settings);
+        assertTrue(fbCap.body().startsWith("✨ Cotton Kurti Set ❤️😊"));
         assertTrue(fbCap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(fbCap.body().contains("@meesho"));
         assertTrue(fbCap.body().contains("@meeshoapp"));
@@ -128,6 +159,8 @@ class CaptionServiceTest {
         assertTrue(fbCap.body().contains("😊"));
         assertTrue(fbCap.body().contains("🔗"));
         assertTrue(fbCap.body().contains("#Kurtis"));
+        String fbLastLine = fbCap.body().substring(fbCap.body().lastIndexOf('\n') + 1).trim();
+        assertTrue(fbLastLine.split("\\s+").length <= 5);
 
         GeneratedCaption ytCap = service.generate(video, Platform.YOUTUBE, settings);
         assertTrue(ytCap.title().contains("#Shorts"));

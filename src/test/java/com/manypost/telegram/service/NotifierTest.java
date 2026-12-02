@@ -30,6 +30,10 @@ class NotifierTest {
         video.setImageSecond(BigDecimal.valueOf(2.0));
         video.setAffiliateLink("https://meesho.com/kurti");
         video.setNeedsReview(false);
+        video.setIgCaption("IG kurti caption @meeshoapp");
+        video.setFbCaption("FB kurti caption");
+        video.setYtTitle("Cotton Kurti #Shorts");
+        video.setYtDescription("YT kurti description");
         video.setCandidateImages(List.of(
                 new CandidateImage(1.0, "tmp/1", "https://img/1.jpg"),
                 new CandidateImage(2.0, "tmp/2", "https://img/2.jpg"),
@@ -41,7 +45,14 @@ class NotifierTest {
         assertEquals(1, gateway.mediaGroups.size());
         assertEquals(List.of("https://img/1.jpg", "https://img/2.jpg", "https://img/3.jpg"), gateway.mediaGroups.getFirst());
         assertEquals(1, gateway.keyboards.size());
-        assertTrue(gateway.keyboardTexts.getFirst().contains("Cotton Kurti"));
+        String summaryText = gateway.keyboardTexts.getFirst();
+        assertTrue(summaryText.contains("Cotton Kurti"));
+        assertTrue(summaryText.contains("Instagram Caption:"));
+        assertTrue(summaryText.contains("IG kurti caption @meeshoapp"));
+        assertTrue(summaryText.contains("Facebook Caption:"));
+        assertTrue(summaryText.contains("FB kurti caption"));
+        assertTrue(summaryText.contains("YouTube Title: Cotton Kurti #Shorts"));
+        assertTrue(summaryText.contains("YT kurti description"));
         List<List<InlineButton>> rows = gateway.keyboards.getFirst();
         assertEquals(2, rows.size());
         assertEquals(3, rows.get(0).size());

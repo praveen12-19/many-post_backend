@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -175,6 +177,90 @@ public class StatsService {
             }
         }
         return new CollectResult(postsUpdated, snapshotsUpdated);
+    }
+
+    public int collectVideoStats(UUID videoId) {
+        if (videoId == null) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        List<PostEntity> publishedPosts = postRepository.findByVideoId(videoId).stream()
+                .filter(p -> p.getStatus() == PostStatus.PUBLISHED && collectors.containsKey(p.getPlatform()))
+                .toList();
+        if (publishedPosts.isEmpty()) {
+            return 0;
+        }
+
+        List<UUID> postIds = publishedPosts.stream().map(PostEntity::getId).filter(Objects::nonNull).toList();
+        Map<UUID, List<PostStatEntity>> existingByPost = new java.util.HashMap<>();
+        if (!postIds.isEmpty()) {
+            for (PostStatEntity stat : postStatRepository.findByPostIdInOrderByCollectedAtAsc(postIds)) {
+                existingByPost.computeIfAbsent(stat.getPostId(), ignored -> new ArrayList<>()).add(stat);
+            }
+        }
+
+        record PendingFetch(
+                PostEntity post,
+                long previousMaxViews,
+                CompletableFuture<CollectedPostStats> future
+        ) {}
+
+        List<PendingFetch> pending = new ArrayList<>();
+        for (PostEntity post : publishedPosts) {
+            List<PostStatEntity> existingStats = existingByPost.getOrDefault(post.getId(), List.of());
+            if (!existingStats.isEmpty()) {
+                Instant lastCollected = existingStats.getLast().getCollectedAt();
+                if (lastCollected != null && Duration.between(lastCollected, now).toSeconds() < 15) {
+                    continue;
+                }
+            }
+            long previousMaxViews = existingStats.stream()
+                    .map(PostStatEntity::getViews)
+                    .filter(Objects::nonNull)
+                    .max(Long::compareTo)
+                    .orElse(0L);
+            PlatformStatsCollector collector = collectors.get(post.getPlatform());
+            CompletableFuture<CollectedPostStats> future = CompletableFuture
+                    .supplyAsync(() -> collector.fetchPostStats(post))
+                    .orTimeout(6, TimeUnit.SECONDS);
+            pending.add(new PendingFetch(post, previousMaxViews, future));
+        }
+
+        if (pending.isEmpty()) {
+            return 0;
+        }
+
+        List<PostStatEntity> toSave = new ArrayList<>();
+        List<PendingFetch> succeeded = new ArrayList<>();
+        for (PendingFetch item : pending) {
+            try {
+                CollectedPostStats metrics = item.future().join();
+                PostStatEntity stat = new PostStatEntity();
+                stat.setId(UUID.randomUUID());
+                stat.setPostId(item.post().getId());
+                stat.setCollectedAt(now);
+                stat.setViews(metrics.views());
+                stat.setLikes(metrics.likes());
+                stat.setComments(metrics.comments());
+                stat.setShares(metrics.shares());
+                stat.setSaves(metrics.saves());
+                stat.setSubscribersGained(metrics.subscribersGained());
+                toSave.add(stat);
+                succeeded.add(item);
+            } catch (Exception ex) {
+                log.warn("Live stats fetch failed for {} post {}: {}",
+                        item.post().getPlatform(), item.post().getId(), ex.getMessage());
+            }
+        }
+
+        if (toSave.isEmpty()) {
+            return 0;
+        }
+        postStatRepository.saveAll(toSave);
+        for (int i = 0; i < succeeded.size(); i++) {
+            notifyViewMilestoneIfCrossed(succeeded.get(i).post(), succeeded.get(i).previousMaxViews(), toSave.get(i).getViews());
+        }
+        return toSave.size();
     }
 
     private void notifyViewMilestoneIfCrossed(PostEntity post, long previousMaxViews, Long rawNewViews) {

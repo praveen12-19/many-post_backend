@@ -126,6 +126,7 @@ public class TelegramUpdateHandler {
                 case "/postnow" -> telegram.sendMessage(chatId, postingTrigger.triggerPostNow());
                 case "/autopost" -> handleAutoPost(tokens, chatId);
                 case "/report" -> telegram.sendMessage(chatId, reportTrigger.sendReportNow());
+                case "/insights" -> telegram.sendMessage(chatId, reportTrigger.sendLowViewInsightsNow());
                 case "/brand" -> handleBrand(tokens, rawText, chatId);
                 case "/status" -> handleStatus(chatId);
                 default -> telegram.sendMessage(chatId, "Unknown command. Send /help to see available commands.");
@@ -406,6 +407,7 @@ public class TelegramUpdateHandler {
                 /postnow - Post next queued video now
                 /autopost on|off - Toggle scheduled Auto Post
                 /report - Send analytics report now
+                /insights - Send low-view diagnosis for all 3 platforms
                 /brand @handle - Set brand mention handle
                 /status - Show current status & last run
                 /help - Show this help message""";

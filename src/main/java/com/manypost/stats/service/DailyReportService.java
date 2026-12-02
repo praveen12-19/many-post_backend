@@ -10,6 +10,7 @@ import com.manypost.telegram.port.ReportTrigger;
 import com.manypost.video.repository.VideoRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,7 @@ public class DailyReportService implements ReportTrigger {
     private final SettingsService settingsService;
     private final VideoRepository videoRepository;
     private final Clock clock;
+    private final LowViewInsightsService lowViewInsightsService;
 
     public DailyReportService(
             StatsService statsService,
@@ -28,16 +30,36 @@ public class DailyReportService implements ReportTrigger {
             VideoRepository videoRepository,
             Clock clock
     ) {
+        this(statsService, settingsService, videoRepository, clock, null);
+    }
+
+    @Autowired
+    public DailyReportService(
+            StatsService statsService,
+            SettingsService settingsService,
+            VideoRepository videoRepository,
+            Clock clock,
+            @Autowired(required = false) LowViewInsightsService lowViewInsightsService
+    ) {
         this.statsService = statsService;
         this.settingsService = settingsService;
         this.videoRepository = videoRepository;
         this.clock = clock;
+        this.lowViewInsightsService = lowViewInsightsService;
     }
 
     @Override
     public String sendReportNow() {
         statsService.collectRecentStats();
         return buildDailyReport();
+    }
+
+    @Override
+    public String sendLowViewInsightsNow() {
+        if (lowViewInsightsService == null) {
+            return ReportTrigger.super.sendLowViewInsightsNow();
+        }
+        return lowViewInsightsService.collectAndBuildMorningReport();
     }
 
     public String buildDailyReport() {

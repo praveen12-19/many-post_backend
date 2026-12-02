@@ -10,5 +10,7 @@ public interface PostStatRepository extends JpaRepository<PostStatEntity, UUID> 
 
     List<PostStatEntity> findByPostIdOrderByCollectedAtAsc(UUID postId);
 
+    List<PostStatEntity> findByPostIdInOrderByCollectedAtAsc(Collection<UUID> postIds);
+
     void deleteByPostIdIn(Collection<UUID> postIds);
 }

@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,25 +32,57 @@ public class VideoAnalyticsService {
     private final VideoRepository videoRepository;
     private final PostRepository postRepository;
     private final PostStatRepository postStatRepository;
+    private final StatsService statsService;
 
     public VideoAnalyticsService(
             VideoRepository videoRepository,
             PostRepository postRepository,
             PostStatRepository postStatRepository
     ) {
+        this(videoRepository, postRepository, postStatRepository, null);
+    }
+
+    @Autowired
+    public VideoAnalyticsService(
+            VideoRepository videoRepository,
+            PostRepository postRepository,
+            PostStatRepository postStatRepository,
+            StatsService statsService
+    ) {
         this.videoRepository = videoRepository;
         this.postRepository = postRepository;
         this.postStatRepository = postStatRepository;
+        this.statsService = statsService;
     }
 
     @Transactional(readOnly = true)
     public VideoAnalyticsResponse getVideoAnalytics(UUID videoId) {
+        return getVideoAnalytics(videoId, false);
+    }
+
+    public VideoAnalyticsResponse getVideoAnalytics(UUID videoId, boolean refreshLive) {
         VideoEntity video = videoRepository.findById(videoId)
                 .orElseThrow(() -> new NotFoundException("Video not found: " + videoId));
 
+        if (refreshLive && statsService != null) {
+            statsService.collectVideoStats(videoId);
+        }
+
+        List<PostEntity> posts = postRepository.findByVideoId(videoId);
         Map<Platform, PostEntity> postsByPlatform = new EnumMap<>(Platform.class);
-        for (PostEntity post : postRepository.findByVideoId(videoId)) {
+        List<UUID> postIds = new ArrayList<>();
+        for (PostEntity post : posts) {
             postsByPlatform.put(post.getPlatform(), post);
+            if (post.getId() != null) {
+                postIds.add(post.getId());
+            }
+        }
+
+        Map<UUID, List<PostStatEntity>> statsByPostId = new java.util.HashMap<>();
+        if (!postIds.isEmpty()) {
+            for (PostStatEntity stat : postStatRepository.findByPostIdInOrderByCollectedAtAsc(postIds)) {
+                statsByPostId.computeIfAbsent(stat.getPostId(), ignored -> new ArrayList<>()).add(stat);
+            }
         }
 
         List<PlatformAnalytics> platformList = new ArrayList<>();
@@ -58,7 +91,11 @@ public class VideoAnalyticsService {
         long totalComments = 0;
 
         for (Platform platform : ORDERED_PLATFORMS) {
-            PlatformAnalytics pa = buildPlatformAnalytics(platform, postsByPlatform.get(platform));
+            PostEntity post = postsByPlatform.get(platform);
+            List<PostStatEntity> postStats = post != null && post.getId() != null
+                    ? statsByPostId.getOrDefault(post.getId(), List.of())
+                    : List.of();
+            PlatformAnalytics pa = buildPlatformAnalytics(platform, post, postStats);
             platformList.add(pa);
             totalViews += pa.views();
             totalLikes += pa.likes();
@@ -78,7 +115,10 @@ public class VideoAnalyticsService {
         );
     }
 
-    private PlatformAnalytics buildPlatformAnalytics(Platform platform, PostEntity post) {
+    private PlatformAnalytics buildPlatformAnalytics(
+            Platform platform,
+            PostEntity post,
+            List<PostStatEntity> stats) {
         if (post == null) {
             return new PlatformAnalytics(
                     platform, null, "NOT_POSTED", null, null, null,
@@ -86,7 +126,6 @@ public class VideoAnalyticsService {
             );
         }
 
-        List<PostStatEntity> stats = postStatRepository.findByPostIdOrderByCollectedAtAsc(post.getId());
         List<StatPoint> history = stats.stream()
                 .map(s -> new StatPoint(
                         s.getCollectedAt(),

@@ -9,7 +9,7 @@ Brand Handle: {{BRAND_HANDLE}}
 
 Return ONLY valid JSON:
 {
-  "caption": "1-3 engaging sentences describing the product with warm emojis (❤️ 😊 ✨) and naturally tagging @meeshoapp and @meeshocreatorclub without inventing price/fabric/offers",
-  "hashtags": ["3 to 6 relevant product/category hashtags"]
+  "caption": "Simple, scroll-stopping 2-line Facebook Reel copy: line 1 is a short 5-8 word catchy hook, line 2 is one short friendly line highlighting the look or comfort and naturally tagging @meeshoapp and @meeshocreatorclub with warm emojis (❤️ 😊 ✨). Keep it crisp, easy to scan, and do not invent price/fabric/offers.",
+  "hashtags": ["4 to 5 high-reach, searchable 1-2 word fashion/product hashtags (no long mashed phrases)"]
 }
-Do NOT include raw URLs in "caption". Tag @meeshoapp and @meeshocreatorclub naturally in "caption".
+Do NOT include raw URLs or repeat the product title in "caption". Tag @meeshoapp and @meeshocreatorclub naturally in line 2.

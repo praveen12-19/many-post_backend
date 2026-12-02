@@ -204,6 +204,43 @@ class StatsServiceAndReportTest {
         assertEquals(1, alerts.size());
     }
 
+    @Test
+    void collectVideoStats_fetchesLiveMetricsForVideoOnDemand() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-02T15:30:00Z"), ZoneId.of("Asia/Kolkata"));
+        InMemoryPostRepo postRepo = new InMemoryPostRepo();
+        InMemoryPostStatRepo statRepo = new InMemoryPostStatRepo();
+        InMemorySnapshotRepo snapshotRepo = new InMemorySnapshotRepo();
+        InMemoryVideoRepo videoRepo = new InMemoryVideoRepo();
+
+        UUID vidId = UUID.randomUUID();
+        PostEntity ytPost = new PostEntity();
+        ytPost.setId(UUID.randomUUID());
+        ytPost.setVideoId(vidId);
+        ytPost.setPlatform(Platform.YOUTUBE);
+        ytPost.setStatus(PostStatus.PUBLISHED);
+        ytPost.setPublishedAt(Instant.parse("2026-12-02T15:00:00Z"));
+        postRepo.save(ytPost);
+
+        PlatformStatsCollector ytCollector = new PlatformStatsCollector() {
+            @Override public Platform platform() { return Platform.YOUTUBE; }
+            @Override public CollectedPostStats fetchPostStats(PostEntity p) {
+                return new CollectedPostStats(42L, 7L, 2L, 0L, 0L, null);
+            }
+            @Override public Long fetchFollowerCount() { return null; }
+        };
+
+        StatsService statsService = new StatsService(
+                postRepo, statRepo, snapshotRepo, videoRepo, List.of(ytCollector), clock);
+
+        int firstUpdate = statsService.collectVideoStats(vidId);
+        assertEquals(1, firstUpdate);
+        assertEquals(42L, statsService.getPostStats(ytPost.getId()).views());
+
+        // Immediate second call within 15s cooldown reuses snapshot without redundant API call
+        int throttledUpdate = statsService.collectVideoStats(vidId);
+        assertEquals(0, throttledUpdate);
+    }
+
     private static class InMemoryPostRepo implements PostRepository {
         final Map<UUID, PostEntity> store = new HashMap<>();
         @Override public <S extends PostEntity> S save(S e) { store.put(e.getId(), e); return e; }
@@ -254,6 +291,10 @@ class StatsServiceAndReportTest {
             return list.stream().filter(s -> s.getPostId().equals(postId))
                     .sorted(Comparator.comparing(PostStatEntity::getCollectedAt)).toList();
         }
+        @Override public List<PostStatEntity> findByPostIdInOrderByCollectedAtAsc(java.util.Collection<UUID> postIds) {
+            return list.stream().filter(s -> postIds.contains(s.getPostId()))
+                    .sorted(Comparator.comparing(PostStatEntity::getCollectedAt)).toList();
+        }
         @Override public void deleteByPostIdIn(java.util.Collection<UUID> postIds) {
             list.removeIf(s -> postIds.contains(s.getPostId()));
         }
@@ -268,7 +309,11 @@ class StatsServiceAndReportTest {
         @Override public PostStatEntity getReferenceById(UUID id) { return null; }
         @Override public <S extends PostStatEntity> List<S> findAll(Example<S> ex) { return List.of(); }
         @Override public <S extends PostStatEntity> List<S> findAll(Example<S> ex, Sort s) { return List.of(); }
-        @Override public <S extends PostStatEntity> List<S> saveAll(Iterable<S> es) { return List.of(); }
+        @Override public <S extends PostStatEntity> List<S> saveAll(Iterable<S> es) {
+            List<S> saved = new ArrayList<>();
+            for (S e : es) { list.add(e); saved.add(e); }
+            return saved;
+        }
         @Override public Optional<PostStatEntity> findById(UUID id) { return Optional.empty(); }
         @Override public boolean existsById(UUID id) { return false; }
         @Override public List<PostStatEntity> findAll() { return list; }

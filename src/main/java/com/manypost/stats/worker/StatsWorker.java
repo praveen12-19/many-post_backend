@@ -20,7 +20,7 @@ public class StatsWorker {
         this.props = props;
     }
 
-    @Scheduled(fixedDelay = 14_400_000L, initialDelay = 120_000L)
+    @Scheduled(fixedDelay = 300_000L, initialDelay = 30_000L)
     public void collectPeriodically() {
         if (props.scheduler() != null && !props.scheduler().enabled()) {
             return;
