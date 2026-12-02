@@ -464,7 +464,7 @@ public class LowViewInsightsService {
                 }
                 sb.append("  Low: ").append(shortTitle(low.post().title(), 34))
                         .append(" (").append(low.post().views()).append(" views) — ")
-                        .append(String.join("; ", low.reasons().stream().limit(2).toList()))
+                        .append(String.join("; ", low.reasons().stream().limit(3).toList()))
                         .append("\n");
                 shown++;
             }
