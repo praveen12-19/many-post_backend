@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingsService {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter FLEXIBLE_TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm");
 
     private final SettingsRepository settingsRepository;
     private final Clock clock;
@@ -52,6 +53,8 @@ public class SettingsService {
         SettingsEntity entity = getEntity();
         entity.setPostsPerDay(request.postsPerDay());
         entity.setPostTimes(normalizedTimes);
+        entity.setTodayOverride(null);
+        entity.setTodayOverrideDate(null);
         entity.setPaused(request.paused());
         entity.setBrandHandle(request.brandHandle() == null || request.brandHandle().isBlank()
                 ? null
@@ -217,7 +220,7 @@ public class SettingsService {
             throw new ValidationException("Blank time in " + field);
         }
         try {
-            return LocalTime.parse(raw.trim());
+            return LocalTime.parse(raw.trim(), FLEXIBLE_TIME_FORMATTER);
         } catch (DateTimeParseException ex) {
             throw new ValidationException("Invalid time format for '" + raw + "' in " + field + ", expected HH:mm");
         }

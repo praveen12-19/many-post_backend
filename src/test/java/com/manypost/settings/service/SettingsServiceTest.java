@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.manypost.common.domain.CaptionLanguage;
+import com.manypost.common.domain.Platform;
 import com.manypost.common.exception.ValidationException;
 import com.manypost.settings.dto.SettingsResponse;
+import com.manypost.settings.dto.UpdateSettingsRequest;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.settings.repository.SettingsRepository;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -66,6 +70,30 @@ class SettingsServiceTest {
 
         SettingsResponse cleared = service.setBrandHandle("   ");
         assertNull(cleared.brandHandle());
+    }
+
+    @Test
+    void updateSettings_normalizesSingleDigitHoursAndClearsTodayOverride() {
+        service.setTodayOverride(1);
+        UpdateSettingsRequest req = new UpdateSettingsRequest(
+                4,
+                List.of("9:00", "12:00", "15:00", "18:00"),
+                false,
+                "@meesho",
+                CaptionLanguage.EN,
+                List.of("Kurtis"),
+                List.of("Women"),
+                BigDecimal.valueOf(2.0),
+                true,
+                List.of(Platform.INSTAGRAM, Platform.YOUTUBE, Platform.FACEBOOK),
+                "21:30",
+                2
+        );
+
+        SettingsResponse updated = service.updateSettings(req);
+        assertEquals(4, updated.postsPerDay());
+        assertEquals(List.of("09:00", "12:00", "15:00", "18:00"), updated.postTimes());
+        assertNull(updated.todayOverride());
     }
 
     private static class InMemorySettingsRepo implements SettingsRepository {
