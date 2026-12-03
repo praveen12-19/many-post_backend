@@ -148,14 +148,20 @@ final class CaptionFormatter {
         String tagLine = formatHashtags(hashtags, 4, 5, settings.getBrandHandle(), video);
 
         StringBuilder sb = new StringBuilder();
-        if (StringUtils.hasText(header)) {
-            sb.append(header).append("\n\n");
+        if (!headerParts.isEmpty()) {
+            sb.append(headerParts.getFirst());
+            if (StringUtils.hasText(mentions)) {
+                sb.append("\n\n✨ With: ").append(mentions);
+            }
+            for (int i = 1; i < headerParts.size(); i++) {
+                sb.append("\n\n").append(headerParts.get(i));
+            }
+            sb.append("\n\n");
+        } else if (StringUtils.hasText(mentions)) {
+            sb.append("✨ With: ").append(mentions).append("\n\n");
         }
         if (StringUtils.hasText(targetUrl)) {
             sb.append("🔗 Shop now: ").append(targetUrl).append("\n");
-        }
-        if (StringUtils.hasText(mentions)) {
-            sb.append("✨ Featured: ").append(mentions).append("\n");
         }
         if (StringUtils.hasText(targetUrl)) {
             sb.append(DISCLOSURE);

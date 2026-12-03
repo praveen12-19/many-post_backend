@@ -106,6 +106,25 @@ class CaptionServiceTest {
     }
 
     @Test
+    void facebookCaption_placesBrandTagsAboveFoldWhenBodyOmitsMentions() {
+        GeminiCaptionService gemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "caption": "Effortless everyday style! ✨\\nSoft cotton pick for daily comfort ❤️",
+                          "hashtags": ["kurti", "fashion", "ootd", "meesho", "dailywear"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService service = new CompositeCaptionService(gemini, new TemplateCaptionService());
+
+        GeneratedCaption cap = service.generate(video, Platform.FACEBOOK, settings);
+        assertTrue(cap.body().contains("✨ With: @meesho @meeshoapp @meeshocreatorclub"));
+        assertTrue(cap.body().indexOf("✨ With:") < cap.body().indexOf("Effortless everyday style!"));
+    }
+
+    @Test
     void youtubeCaption_usesWebsiteProductUrlWhenPresentAndIncludesShorts() {
         video.setWebsiteProductUrl("https://nexora-collection.vercel.app/products/cotton-kurti");
         GeminiCaptionService gemini = new GeminiCaptionService(

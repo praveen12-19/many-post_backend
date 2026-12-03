@@ -8,6 +8,8 @@ import com.manypost.platform.service.PlatformTokenService;
 import com.manypost.video.entity.VideoEntity;
 import java.net.URI;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -21,7 +23,10 @@ import org.springframework.web.client.RestClientResponseException;
 @Service
 public class InstagramPublisher implements PlatformPublisher {
 
+    private static final Logger log = LoggerFactory.getLogger(InstagramPublisher.class);
     private static final String GRAPH_BASE = "https://graph.facebook.com/v21.0";
+    private static final String DEFAULT_REEL_USER_TAGS =
+            "[{\"username\":\"meeshoapp\"},{\"username\":\"meeshocreatorclub\"}]";
     private static final int MAX_POLL_ATTEMPTS = 25;
     private static final long POLL_DELAY_MS = 3000L;
 
@@ -67,19 +72,7 @@ public class InstagramPublisher implements PlatformPublisher {
         String captionText = caption != null && StringUtils.hasText(caption.body()) ? caption.body() : "";
 
         try {
-            MultiValueMap<String, String> createForm = new LinkedMultiValueMap<>();
-            createForm.add("media_type", "REELS");
-            createForm.add("video_url", video.getPublicUrl().trim());
-            createForm.add("caption", captionText);
-            createForm.add("share_to_feed", "true");
-            createForm.add("access_token", accessToken);
-
-            IdResponse container = restClient.post()
-                    .uri(GRAPH_BASE + "/" + igUserId + "/media")
-                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                    .body(createForm)
-                    .retrieve()
-                    .body(IdResponse.class);
+            IdResponse container = createReelContainer(igUserId, accessToken, video.getPublicUrl().trim(), captionText, true);
             if (container == null || !StringUtils.hasText(container.id())) {
                 throw new IllegalStateException("Instagram container creation returned empty id");
             }
@@ -105,6 +98,39 @@ public class InstagramPublisher implements PlatformPublisher {
         } catch (RestClientResponseException ex) {
             throw new IllegalStateException("Instagram Graph API error HTTP " + ex.getStatusCode().value()
                     + ": " + ex.getResponseBodyAsString(), ex);
+        }
+    }
+
+    private IdResponse createReelContainer(
+            String igUserId,
+            String accessToken,
+            String videoUrl,
+            String captionText,
+            boolean includeUserTags) {
+        MultiValueMap<String, String> createForm = new LinkedMultiValueMap<>();
+        createForm.add("media_type", "REELS");
+        createForm.add("video_url", videoUrl);
+        createForm.add("caption", captionText);
+        createForm.add("share_to_feed", "true");
+        if (includeUserTags) {
+            createForm.add("user_tags", DEFAULT_REEL_USER_TAGS);
+        }
+        createForm.add("access_token", accessToken);
+
+        try {
+            return restClient.post()
+                    .uri(GRAPH_BASE + "/" + igUserId + "/media")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(createForm)
+                    .retrieve()
+                    .body(IdResponse.class);
+        } catch (RestClientResponseException ex) {
+            if (includeUserTags && ex.getStatusCode().value() == 400) {
+                log.warn("Instagram rejected user_tags on Reel container ({}); retrying without user_tags",
+                        ex.getResponseBodyAsString());
+                return createReelContainer(igUserId, accessToken, videoUrl, captionText, false);
+            }
+            throw ex;
         }
     }
 

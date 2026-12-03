@@ -1,9 +1,12 @@
 package com.manypost.posting.publisher;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -107,6 +110,8 @@ class PublishersTest {
 
         server.expect(requestTo("https://graph.facebook.com/v21.0/17841400/media"))
                 .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("meeshoapp")))
+                .andExpect(content().string(containsString("meeshocreatorclub")))
                 .andRespond(withSuccess("{\"id\":\"creation_1\"}", MediaType.APPLICATION_JSON));
 
         server.expect(requestTo("https://graph.facebook.com/v21.0/creation_1?fields=status_code,status&access_token=meta-user-tok"))
@@ -131,6 +136,40 @@ class PublishersTest {
         PublishResult result = publisher.publish(sampleVideo(), new GeneratedCaption(null, "Kurti caption", List.of()));
         assertEquals("ig_media_77", result.platformPostId());
         assertEquals("https://www.instagram.com/reel/Cxyz/", result.postUrl());
+        server.verify();
+    }
+
+    @Test
+    void instagramPublisher_retriesWithoutUserTagsWhenRejected() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/17841400/media"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("user_tags")))
+                .andRespond(withBadRequest().body("{\"error\":{\"message\":\"Invalid user_tags\"}}"));
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/17841400/media"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"id\":\"creation_fallback\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/creation_fallback?fields=status_code,status&access_token=meta-user-tok"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"status_code\":\"FINISHED\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/17841400/media_publish"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"id\":\"ig_media_88\"}", MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://graph.facebook.com/v21.0/ig_media_88?fields=permalink&access_token=meta-user-tok"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"permalink\":\"https://www.instagram.com/reel/Fallback/\"}", MediaType.APPLICATION_JSON));
+
+        PlatformTokenService tokens = tokenServiceWithMetaAndYt(RestClient.builder());
+        InstagramPublisher publisher = new InstagramPublisher(tokens, builder.build(), ms -> {});
+
+        PublishResult result = publisher.publish(sampleVideo(), new GeneratedCaption(null, "Kurti caption", List.of()));
+        assertEquals("ig_media_88", result.platformPostId());
         server.verify();
     }
 
