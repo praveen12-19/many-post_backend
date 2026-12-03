@@ -10,6 +10,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/manypost}
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+      connection-timeout: 15000
+      max-lifetime: 600000
+      keepalive-time: 300000
   jpa:
     open-in-view: false
     hibernate:

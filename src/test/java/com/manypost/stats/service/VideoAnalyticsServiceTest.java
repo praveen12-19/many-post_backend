@@ -102,6 +102,13 @@ class VideoAnalyticsServiceTest {
         assertEquals(Platform.FACEBOOK, response.platforms().get(2).platform());
         assertEquals("NOT_POSTED", response.platforms().get(2).postStatus());
         assertEquals(0L, response.platforms().get(2).views());
+
+        var overview = service.getAllVideosOverview();
+        assertEquals(1, overview.size());
+        assertEquals(videoId, overview.getFirst().videoId());
+        assertEquals(1840L, overview.getFirst().totalViews());
+        assertEquals(125L, overview.getFirst().totalLikes());
+        assertEquals(3, overview.getFirst().platforms().size());
     }
 
     @Test

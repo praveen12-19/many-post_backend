@@ -304,6 +304,14 @@ public class StatsService {
             byPlatform.computeIfAbsent(post.getPlatform(), k -> new ArrayList<>()).add(post);
         }
 
+        List<UUID> postIds = posts.stream().map(PostEntity::getId).filter(Objects::nonNull).toList();
+        Map<UUID, PostStatEntity> latestByPost = new java.util.HashMap<>();
+        if (!postIds.isEmpty()) {
+            for (PostStatEntity stat : postStatRepository.findByPostIdInOrderByCollectedAtAsc(postIds)) {
+                latestByPost.put(stat.getPostId(), stat);
+            }
+        }
+
         LocalDate todayIst = LocalDate.now(clock);
         List<PlatformSummary> platformSummaries = new ArrayList<>();
         List<TopPostItem> allTopCandidates = new ArrayList<>();
@@ -319,7 +327,7 @@ public class StatsService {
             long comments = 0;
 
             for (PostEntity post : pPosts) {
-                PostStatEntity latest = latestStat(post.getId());
+                PostStatEntity latest = latestByPost.get(post.getId());
                 long v = latest != null && latest.getViews() != null ? latest.getViews() : 0L;
                 long l = latest != null && latest.getLikes() != null ? latest.getLikes() : 0L;
                 long c = latest != null && latest.getComments() != null ? latest.getComments() : 0L;
