@@ -101,6 +101,16 @@ public class StatsService {
         Instant cutoff = now.minus(30, ChronoUnit.DAYS);
         List<PostEntity> recentPosts = postRepository.findByStatusAndPublishedAtAfter(PostStatus.PUBLISHED, cutoff);
 
+        Map<UUID, Long> maxViewsByPost = new java.util.HashMap<>();
+        List<UUID> recentPostIds = recentPosts.stream().map(PostEntity::getId).filter(Objects::nonNull).toList();
+        if (!recentPostIds.isEmpty()) {
+            for (PostStatEntity existing : postStatRepository.findByPostIdInOrderByCollectedAtAsc(recentPostIds)) {
+                if (existing.getViews() != null) {
+                    maxViewsByPost.merge(existing.getPostId(), existing.getViews(), Math::max);
+                }
+            }
+        }
+
         int postsUpdated = 0;
         for (PostEntity post : recentPosts) {
             PlatformStatsCollector collector = collectors.get(post.getPlatform());
@@ -109,11 +119,7 @@ public class StatsService {
             }
             try {
                 CollectedPostStats metrics = collector.fetchPostStats(post);
-                long previousMaxViews = postStatRepository.findByPostIdOrderByCollectedAtAsc(post.getId()).stream()
-                        .map(PostStatEntity::getViews)
-                        .filter(Objects::nonNull)
-                        .max(Long::compareTo)
-                        .orElse(0L);
+                long previousMaxViews = maxViewsByPost.getOrDefault(post.getId(), 0L);
 
                 PostStatEntity stat = new PostStatEntity();
                 stat.setId(UUID.randomUUID());

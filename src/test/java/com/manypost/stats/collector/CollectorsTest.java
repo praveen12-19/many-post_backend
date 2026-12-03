@@ -145,6 +145,33 @@ class CollectorsTest {
         server.verify();
     }
 
+    @Test
+    void facebookCollector_fallsBackToVideoInsightsWhenViewsZero() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://graph.facebook.com/v21.0/page-88?fields=access_token&access_token=meta-tok"))
+                .andRespond(withSuccess("{\"access_token\":\"pg-tok\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://graph.facebook.com/v21.0/fb_reel_1?fields=views,likes.summary(true),comments.summary(true)&access_token=pg-tok"))
+                .andRespond(withSuccess("""
+                        {"views":0,"likes":{"summary":{"total_count":5}},"comments":{"summary":{"total_count":1}}}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://graph.facebook.com/v21.0/fb_reel_1/video_insights?metric=blue_reels_play_count,fb_reels_total_plays,total_video_views&access_token=pg-tok"))
+                .andRespond(withSuccess("""
+                        {"data":[{"name":"blue_reels_play_count","values":[{"value":145}]},{"name":"fb_reels_total_plays","values":[{"value":160}]}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        FacebookStatsCollector collector = new FacebookStatsCollector(tokenService(), builder.build());
+        PostEntity post = new PostEntity();
+        post.setId(UUID.randomUUID());
+        post.setPlatformPostId("fb_reel_1");
+
+        CollectedPostStats stats = collector.fetchPostStats(post);
+        assertEquals(160L, stats.views());
+        assertEquals(5L, stats.likes());
+        assertEquals(1L, stats.comments());
+        server.verify();
+    }
+
     private static class InMemoryTokenRepo implements PlatformTokenRepository {
         final Map<String, PlatformTokenEntity> store = new HashMap<>();
         @Override public <S extends PlatformTokenEntity> S save(S e) { store.put(e.getPlatform(), e); return e; }

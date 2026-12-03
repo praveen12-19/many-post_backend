@@ -13,9 +13,11 @@ spring:
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:4}
       minimum-idle: 1
-      connection-timeout: 15000
-      max-lifetime: 600000
-      keepalive-time: 300000
+      idle-timeout: 120000
+      max-lifetime: 240000
+      keepalive-time: 60000
+      validation-timeout: 5000
+      connection-timeout: 30000
   jpa:
     open-in-view: false
     hibernate:

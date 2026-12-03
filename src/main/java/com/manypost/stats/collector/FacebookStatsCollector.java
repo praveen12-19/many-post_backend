@@ -7,6 +7,7 @@ import com.manypost.platform.service.PlatformTokenService;
 import com.manypost.stats.entity.PostEntity;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,9 @@ public class FacebookStatsCollector implements PlatformStatsCollector {
                 .body(FbVideoStatsResponse.class);
 
         long views = resp != null && resp.views() != null ? resp.views() : 0L;
+        if (views == 0L) {
+            views = fetchReelInsightViews(videoId, pageToken);
+        }
         long likes = resp != null && resp.likes() != null && resp.likes().summary() != null
                 && resp.likes().summary().totalCount() != null
                 ? resp.likes().summary().totalCount()
@@ -67,6 +71,29 @@ public class FacebookStatsCollector implements PlatformStatsCollector {
                 ? resp.comments().summary().totalCount()
                 : 0L;
         return new CollectedPostStats(views, likes, comments, 0L, 0L, null);
+    }
+
+    private long fetchReelInsightViews(String videoId, String pageToken) {
+        try {
+            FbVideoInsightsResponse insights = restClient.get()
+                    .uri(URI.create(GRAPH_BASE + "/" + videoId
+                            + "/video_insights?metric=blue_reels_play_count,fb_reels_total_plays,total_video_views&access_token="
+                            + pageToken))
+                    .retrieve()
+                    .body(FbVideoInsightsResponse.class);
+            if (insights == null || insights.data() == null) {
+                return 0L;
+            }
+            long maxViews = 0L;
+            for (InsightItem item : insights.data()) {
+                if (item.values() != null && !item.values().isEmpty() && item.values().getFirst().value() != null) {
+                    maxViews = Math.max(maxViews, item.values().getFirst().value());
+                }
+            }
+            return maxViews;
+        } catch (Exception ignored) {
+            return 0L;
+        }
     }
 
     @Override
@@ -109,4 +136,13 @@ public class FacebookStatsCollector implements PlatformStatsCollector {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record FbPageResponse(@JsonProperty("followers_count") Long followersCount) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record FbVideoInsightsResponse(List<InsightItem> data) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record InsightItem(String name, List<InsightValue> values) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record InsightValue(Long value) {}
 }
