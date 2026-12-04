@@ -3,16 +3,20 @@ package com.manypost.scheduler.worker;
 import com.manypost.common.config.AppProperties;
 import com.manypost.common.domain.VideoStatus;
 import com.manypost.posting.service.PublishingService;
+import com.manypost.product.service.DraftService;
 import com.manypost.scheduler.repository.PostRunRepository;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.settings.service.SettingsService;
 import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
+import com.manypost.video.service.VideoProcessingService;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -35,6 +39,8 @@ public class PostingSchedulerWorker {
     private final PostRunRepository postRunRepository;
     private final PublishingService publishingService;
     private final VideoRepository videoRepository;
+    private final DraftService draftService;
+    private final VideoProcessingService videoProcessingService;
     private final AppProperties props;
     private final Clock clock;
     private final Notifier notifier;
@@ -48,7 +54,7 @@ public class PostingSchedulerWorker {
             AppProperties props,
             Clock clock
     ) {
-        this(settingsService, postRunRepository, publishingService, null, props, clock, null);
+        this(settingsService, postRunRepository, publishingService, null, null, null, props, clock, null);
     }
 
     public PostingSchedulerWorker(
@@ -59,10 +65,9 @@ public class PostingSchedulerWorker {
             Clock clock,
             Notifier notifier
     ) {
-        this(settingsService, postRunRepository, publishingService, null, props, clock, notifier);
+        this(settingsService, postRunRepository, publishingService, null, null, null, props, clock, notifier);
     }
 
-    @Autowired
     public PostingSchedulerWorker(
             SettingsService settingsService,
             PostRunRepository postRunRepository,
@@ -72,10 +77,27 @@ public class PostingSchedulerWorker {
             Clock clock,
             Notifier notifier
     ) {
+        this(settingsService, postRunRepository, publishingService, videoRepository, null, null, props, clock, notifier);
+    }
+
+    @Autowired
+    public PostingSchedulerWorker(
+            SettingsService settingsService,
+            PostRunRepository postRunRepository,
+            PublishingService publishingService,
+            VideoRepository videoRepository,
+            DraftService draftService,
+            VideoProcessingService videoProcessingService,
+            AppProperties props,
+            Clock clock,
+            Notifier notifier
+    ) {
         this.settingsService = settingsService;
         this.postRunRepository = postRunRepository;
         this.publishingService = publishingService;
         this.videoRepository = videoRepository;
+        this.draftService = draftService;
+        this.videoProcessingService = videoProcessingService;
         this.props = props;
         this.clock = clock;
         this.notifier = notifier;
@@ -100,7 +122,9 @@ public class PostingSchedulerWorker {
         for (String slot : slots) {
             LocalTime slotTime = LocalTime.parse(slot.trim());
             long minutesPast = ChronoUnit.MINUTES.between(slotTime, nowIst);
-            if (minutesPast >= 0 && minutesPast <= CATCHUP_WINDOW_MINUTES
+            if (!nowIst.isBefore(slotTime)
+                    && minutesPast >= 0
+                    && minutesPast <= CATCHUP_WINDOW_MINUTES
                     && !postRunRepository.existsByRunDateAndSlot(todayIst, slot)) {
                 if (!settings.isAutoPublish()) {
                     notifyManualSlotDue(todayIst, slot);
@@ -153,25 +177,33 @@ public class PostingSchedulerWorker {
             SettingsEntity settings,
             List<String> slots
     ) {
-        if (notifier == null || videoRepository == null) {
+        if (videoRepository == null) {
             return;
         }
         boolean autoPost = settings.isAutoPublish();
         for (String slot : slots) {
             LocalTime slotTime = LocalTime.parse(slot.trim());
-            long minutesUntil = ChronoUnit.MINUTES.between(nowIst, slotTime);
-            if (minutesUntil < 1 || minutesUntil > PRE_SLOT_PREP_MINUTES) {
+            long secondsUntil = Duration.between(nowIst, slotTime).getSeconds();
+            if (secondsUntil <= 0 || secondsUntil > PRE_SLOT_PREP_MINUTES * 60L) {
                 continue;
             }
             if (postRunRepository.existsByRunDateAndSlot(todayIst, slot)) {
                 continue;
             }
+
+            long approvedCount = videoRepository.countByStatus(VideoStatus.APPROVED);
+            String preparedTitle = null;
+            if (approvedCount == 0) {
+                preparedTitle = prepareNextVideoForSlot(autoPost);
+                approvedCount = videoRepository.countByStatus(VideoStatus.APPROVED);
+            }
+
             String key = todayIst + ":" + slot.trim();
-            if (preSlotNotified.contains(key)) {
+            if (notifier == null || preSlotNotified.contains(key)) {
                 continue;
             }
 
-            long approvedCount = videoRepository.countByStatus(VideoStatus.APPROVED);
+            long minutesUntil = Math.max(1L, (secondsUntil + 59L) / 60L);
             long draftCount = videoRepository.countByStatus(VideoStatus.DRAFT);
             long pendingPrepCount = videoRepository.countByStatus(VideoStatus.UPLOADED)
                     + videoRepository.countByStatus(VideoStatus.PROCESSING);
@@ -179,10 +211,12 @@ public class PostingSchedulerWorker {
             if (approvedCount > 0) {
                 Optional<VideoEntity> nextApproved = videoRepository
                         .findFirstByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.APPROVED);
-                String title = nextApproved.map(this::displayTitle).orElse("Queued video");
+                String title = nextApproved.map(this::displayTitle)
+                        .orElse(preparedTitle != null ? preparedTitle : "Queued video");
                 String draftNote = draftCount > 0 ? ", " + draftCount + " draft(s) pending review" : "";
+                String prepNote = preparedTitle != null ? "prepared and queued — " : "";
                 String actionMode = autoPost
-                        ? "will auto-post at " + slot + " IST (in " + minutesUntil + " min). Auto Post is ON"
+                        ? prepNote + "will auto-post at " + slot + " IST (in " + minutesUntil + " min). Auto Post is ON"
                         : "is ready for " + slot + " IST (in " + minutesUntil + " min), but Auto Post is OFF";
                 notifier.sendReminderWithControls(
                         "Upcoming post: \"" + title + "\" " + actionMode
@@ -210,6 +244,45 @@ public class PostingSchedulerWorker {
                 preSlotNotified.add(key);
             }
         }
+    }
+
+    private String prepareNextVideoForSlot(boolean autoPost) {
+        Optional<VideoEntity> readyDraft = findOldestReadyDraft();
+        if (readyDraft.isEmpty() && isMediaProcessingEnabled()) {
+            videoRepository.findFirstByStatusOrderByCreatedAtAsc(VideoStatus.UPLOADED).ifPresent(uploaded -> {
+                try {
+                    videoProcessingService.processVideo(uploaded.getId());
+                } catch (Exception ex) {
+                    log.warn("Pre-slot video processing failed for {}: {}", uploaded.getId(), ex.getMessage());
+                }
+            });
+            readyDraft = findOldestReadyDraft();
+        }
+        if (!autoPost || draftService == null || readyDraft.isEmpty()) {
+            return null;
+        }
+        VideoEntity draft = readyDraft.get();
+        try {
+            draftService.approveDraft(draft.getId(), null);
+            return displayTitle(draft);
+        } catch (Exception ex) {
+            log.warn("Pre-slot auto-approve failed for {}: {}", draft.getId(), ex.getMessage());
+            if (notifier != null) {
+                notifier.sendAlert("Failed preparing \"" + displayTitle(draft) + "\" for queue: " + ex.getMessage());
+            }
+            return null;
+        }
+    }
+
+    private Optional<VideoEntity> findOldestReadyDraft() {
+        return videoRepository.findByStatusOrderByQueuePositionAscCreatedAtAsc(VideoStatus.DRAFT).stream()
+                .filter(v -> !v.isNeedsReview())
+                .min(Comparator.comparing(VideoEntity::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
+
+    private boolean isMediaProcessingEnabled() {
+        return videoProcessingService != null
+                && (props.media() == null || props.media().processingEnabled());
     }
 
     private String displayTitle(VideoEntity video) {

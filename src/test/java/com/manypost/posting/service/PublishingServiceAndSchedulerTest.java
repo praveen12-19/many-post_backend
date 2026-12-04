@@ -1,32 +1,52 @@
 package com.manypost.posting.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.manypost.ai.PromptTemplateLoader;
 import com.manypost.caption.GeneratedCaption;
 import com.manypost.common.config.AppProperties;
+import com.manypost.common.domain.CaptionLanguage;
 import com.manypost.common.domain.Platform;
 import com.manypost.common.domain.PostStatus;
 import com.manypost.common.domain.VideoStatus;
+import com.manypost.media.FfmpegService;
+import com.manypost.media.MediaCommandRunner;
 import com.manypost.posting.dto.PostResponse;
 import com.manypost.posting.dto.RunNowResponse;
 import com.manypost.posting.publisher.PlatformPublisher;
 import com.manypost.posting.publisher.PublishResult;
+import com.manypost.product.service.DraftService;
+import com.manypost.product.service.ProductDraftService;
 import com.manypost.scheduler.entity.PostRunEntity;
 import com.manypost.scheduler.repository.PostRunRepository;
 import com.manypost.scheduler.worker.PostingSchedulerWorker;
+import com.manypost.settings.dto.UpdateSettingsRequest;
 import com.manypost.settings.entity.SettingsEntity;
 import com.manypost.settings.repository.SettingsRepository;
 import com.manypost.settings.service.SettingsService;
 import com.manypost.stats.entity.PostEntity;
 import com.manypost.stats.repository.PostRepository;
+import com.manypost.storage.DirectUploadParams;
+import com.manypost.storage.StorageObjectSummary;
+import com.manypost.storage.StorageResourceType;
+import com.manypost.storage.StorageService;
+import com.manypost.storage.StorageUploadResult;
 import com.manypost.telegram.client.TelegramGateway;
 import com.manypost.telegram.dto.TelegramDtos.InlineButton;
 import com.manypost.telegram.dto.TelegramDtos.TelegramUpdate;
 import com.manypost.telegram.service.Notifier;
 import com.manypost.video.entity.VideoEntity;
 import com.manypost.video.repository.VideoRepository;
+import com.manypost.video.service.VideoProcessingService;
+import com.manypost.video.service.VideoProcessingWorker;
+import com.manypost.video.service.VideoService;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -249,6 +270,260 @@ class PublishingServiceAndSchedulerTest {
         assertEquals("sched:postnow", capturedButtons.get(0).get(0).get(0).callbackData());
         assertEquals("sched:autopost:off", capturedButtons.get(0).get(0).get(1).callbackData());
         assertTrue(sentKeyboards.get(1).contains("Emerald Maxi Dress"));
+    }
+
+    @Test
+    void testCase1_twoSlotsUpdated_preparesSecondVideoInQueue30MinutesBeforeSlotAndPostsAtSlot() {
+        igShouldFail = false;
+        ZoneId ist = ZoneId.of("Asia/Kolkata");
+        AtomicReference<Instant> currentInstant = new AtomicReference<>(Instant.parse("2026-12-01T12:00:00Z")); // 17:30 IST
+        Clock mutableClock = new Clock() {
+            @Override public ZoneId getZone() { return ist; }
+            @Override public Clock withZone(ZoneId zone) { return this; }
+            @Override public Instant instant() { return currentInstant.get(); }
+        };
+
+        SettingsService localSettingsService = new SettingsService(new InMemorySettingsRepo(settings), mutableClock);
+        localSettingsService.setTodayOverride(1); // simulate stale override before settings update
+        localSettingsService.updateSettings(new UpdateSettingsRequest(
+                2,
+                List.of("12:00", "18:00"),
+                false,
+                "@nexoracollection",
+                CaptionLanguage.EN,
+                List.of("Kurtis"),
+                List.of("Women"),
+                BigDecimal.valueOf(2.0),
+                true,
+                List.of(Platform.YOUTUBE, Platform.INSTAGRAM),
+                "22:00",
+                2
+        ));
+
+        // Slot 1 (12:00 IST) has already run
+        PostRunEntity slot1Run = new PostRunEntity();
+        slot1Run.setId(UUID.randomUUID());
+        slot1Run.setRunDate(LocalDate.of(2026, 12, 1));
+        slot1Run.setSlot("12:00");
+        slot1Run.setStatus("POSTED");
+        slot1Run.setCreatedAt(Instant.parse("2026-12-01T06:30:00Z"));
+        postRunRepo.save(slot1Run);
+
+        // Video 2 is sitting in DRAFT (ready, does not need review)
+        UUID vid2 = UUID.randomUUID();
+        VideoEntity video2 = new VideoEntity();
+        video2.setId(vid2);
+        video2.setStorageKey("videos/" + vid2);
+        video2.setProductName("Festive Silk Kurti");
+        video2.setCategory("Kurtis");
+        video2.setGender("Women");
+        video2.setDescription("Festive silk kurti ready for slot 2");
+        video2.setAffiliateLink("https://meesho.com/2");
+        video2.setNeedsReview(false);
+        video2.setStatus(VideoStatus.DRAFT);
+        video2.setCreatedAt(Instant.parse("2026-11-30T10:00:00Z"));
+        videoRepo.save(video2);
+
+        List<String> sentReminders = new ArrayList<>();
+        Notifier trackingNotifier = new Notifier(new TelegramGateway() {
+            @Override public boolean isConfigured() { return true; }
+            @Override public String ownerChatId() { return "12345"; }
+            @Override public void sendMessage(String chatId, String text) { sentReminders.add(text); }
+            @Override public void sendMessageWithKeyboard(String chatId, String text, List<List<InlineButton>> rows) { sentReminders.add(text); }
+            @Override public void sendPhoto(String chatId, String photoUrl, String caption) {}
+            @Override public void sendMediaGroup(String chatId, List<String> photoUrls) {}
+            @Override public void answerCallbackQuery(String callbackQueryId, String text) {}
+            @Override public void clearInlineKeyboard(String chatId, long messageId) {}
+            @Override public List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) { return List.of(); }
+        });
+
+        StorageService noopStorage = new StorageService() {
+            @Override public String provider() { return "cloudinary"; }
+            @Override public DirectUploadParams createDirectUploadParams(String f, String p, String c) { return null; }
+            @Override public StorageUploadResult upload(String f, String p, Path file, StorageResourceType r) {
+                return new StorageUploadResult(f + "/" + p, "https://example.com/" + f + "/" + p);
+            }
+            @Override public String getPublicUrl(String k, StorageResourceType r) { return null; }
+            @Override public void download(String k, Path t, StorageResourceType r) {}
+            @Override public void delete(String k, StorageResourceType r, boolean inv) {}
+            @Override public List<StorageObjectSummary> listOlderThan(String p, Instant c, StorageResourceType r) { return List.of(); }
+        };
+        FfmpegService dummyFfmpeg = new FfmpegService((cmd, timeout) -> new MediaCommandRunner.CommandResult(0, "{}", ""), new ObjectMapper(),
+                new AppProperties("Asia/Kolkata", null, null, null, null, new AppProperties.Media("ffmpeg", "ffprobe", 60, true), null, null));
+        PromptTemplateLoader loader = new PromptTemplateLoader();
+        loader.loadAll();
+        ProductDraftService productDraftService = new ProductDraftService((p, imgs) -> "{}", loader, new ObjectMapper());
+        VideoService videoService = new VideoService(videoRepo, noopStorage, mutableClock);
+        DraftService draftService = new DraftService(videoRepo, videoService, localSettingsService, noopStorage, dummyFfmpeg, productDraftService, mutableClock);
+        PublishingService localPubService = new PublishingService(
+                videoRepo,
+                postRepo,
+                postRunRepo,
+                localSettingsService,
+                (v, p, s) -> new GeneratedCaption("Kurti", "Caption for " + p.name(), List.of("kurti")),
+                trackingNotifier,
+                v -> {},
+                List.of(
+                        new PlatformPublisher() {
+                            @Override public Platform platform() { return Platform.YOUTUBE; }
+                            @Override public PublishResult publish(VideoEntity v, GeneratedCaption c) {
+                                return new PublishResult("yt-2", "https://youtube.com/shorts/yt-2");
+                            }
+                        },
+                        new PlatformPublisher() {
+                            @Override public Platform platform() { return Platform.INSTAGRAM; }
+                            @Override public PublishResult publish(VideoEntity v, GeneratedCaption c) {
+                                return new PublishResult("ig-2", "https://www.instagram.com/reel/ig-2/");
+                            }
+                        }
+                ),
+                mutableClock
+        );
+        AppProperties props = new AppProperties(
+                "Asia/Kolkata", null, null, null, null,
+                new AppProperties.Media("ffmpeg", "ffprobe", 60, true),
+                null, null, null, null, new AppProperties.Scheduler(true)
+        );
+        PostingSchedulerWorker slotWorker = new PostingSchedulerWorker(
+                localSettingsService, postRunRepo, localPubService, videoRepo, draftService, null, props, mutableClock, trackingNotifier
+        );
+
+        // At 17:30 IST (30 mins before 18:00 IST slot 2): must prepare video into APPROVED queue and wait
+        slotWorker.tick();
+
+        VideoEntity queued = videoRepo.findById(vid2).orElseThrow();
+        assertEquals(VideoStatus.APPROVED, queued.getStatus());
+        assertEquals(1, queued.getQueuePosition());
+        assertFalse(postRunRepo.existsByRunDateAndSlot(LocalDate.of(2026, 12, 1), "18:00"));
+        assertTrue(sentReminders.stream().anyMatch(m -> m.contains("prepared and queued") && m.contains("18:00 IST")));
+
+        // At 18:00 IST: slot 2 publishes the prepared video from the queue
+        currentInstant.set(Instant.parse("2026-12-01T12:30:00Z"));
+        slotWorker.tick();
+
+        VideoEntity posted = videoRepo.findById(vid2).orElseThrow();
+        assertEquals(VideoStatus.POSTED, posted.getStatus());
+        assertNull(posted.getQueuePosition());
+        assertTrue(postRunRepo.existsByRunDateAndSlot(LocalDate.of(2026, 12, 1), "18:00"));
+    }
+
+    @Test
+    void testCase1_uploadedVideoWithin30MinWindow_isProcessedAndQueuedBeforeSlot_andStuckProcessingRecovers() {
+        igShouldFail = false;
+        ZoneId ist = ZoneId.of("Asia/Kolkata");
+        Clock prepClock = Clock.fixed(Instant.parse("2026-12-01T12:10:00Z"), ist); // 17:40 IST (20 mins before 18:00 IST)
+
+        SettingsService localSettingsService = new SettingsService(new InMemorySettingsRepo(settings), prepClock);
+        localSettingsService.setTodayOverride(1);
+        // Updating posts/day and postTimes via Telegram-style setters must also clear todayOverride
+        localSettingsService.setPostsPerDay(2);
+        localSettingsService.setPostTimes(List.of("12:00", "18:00"));
+        settings.setAutoPublish(true);
+        assertEquals(List.of("12:00", "18:00"),
+                localSettingsService.computeTodaySlots(settings, LocalDate.of(2026, 12, 1), java.time.LocalTime.of(17, 40)));
+
+        PostRunEntity slot1Run = new PostRunEntity();
+        slot1Run.setId(UUID.randomUUID());
+        slot1Run.setRunDate(LocalDate.of(2026, 12, 1));
+        slot1Run.setSlot("12:00");
+        slot1Run.setStatus("POSTED");
+        slot1Run.setCreatedAt(Instant.parse("2026-12-01T06:30:00Z"));
+        postRunRepo.save(slot1Run);
+
+        // Simulate a video that was stuck in PROCESSING during a restart
+        UUID vid2 = UUID.randomUUID();
+        VideoEntity video2 = new VideoEntity();
+        video2.setId(vid2);
+        video2.setStorageKey("videos/" + vid2);
+        video2.setPublicUrl("https://res.cloudinary.com/demo/video/upload/videos/" + vid2 + ".mp4");
+        video2.setAffiliateLink("https://meesho.com/2");
+        video2.setStatus(VideoStatus.PROCESSING);
+        video2.setCreatedAt(Instant.parse("2026-11-30T10:00:00Z"));
+        videoRepo.save(video2);
+
+        StorageService stubStorage = new StorageService() {
+            @Override public String provider() { return "cloudinary"; }
+            @Override public DirectUploadParams createDirectUploadParams(String f, String p, String c) { return null; }
+            @Override public StorageUploadResult upload(String f, String p, Path file, StorageResourceType r) {
+                return new StorageUploadResult(f + "/" + p, "https://res.cloudinary.com/demo/image/upload/" + f + "/" + p + ".jpg");
+            }
+            @Override public String getPublicUrl(String k, StorageResourceType r) { return null; }
+            @Override public void download(String k, Path t, StorageResourceType r) {
+                try { Files.writeString(t, "fake"); } catch (Exception ignored) {}
+            }
+            @Override public void delete(String k, StorageResourceType r, boolean inv) {}
+            @Override public List<StorageObjectSummary> listOlderThan(String p, Instant c, StorageResourceType r) { return List.of(); }
+        };
+        String ffprobeJson = """
+                {
+                  "streams": [{ "codec_type": "video", "width": 1080, "height": 1920 }],
+                  "format": { "duration": "12.0" }
+                }
+                """;
+        AppProperties props = new AppProperties(
+                "Asia/Kolkata", null, null, null, null,
+                new AppProperties.Media("ffmpeg", "ffprobe", 60, true),
+                null, null, null, null, new AppProperties.Scheduler(true)
+        );
+        FfmpegService ffmpegService = new FfmpegService(
+                (cmd, timeout) -> {
+                    if (cmd.contains("ffprobe")) {
+                        return new MediaCommandRunner.CommandResult(0, ffprobeJson, "");
+                    }
+                    try { Files.writeString(Path.of(cmd.getLast()), "fake-jpg"); } catch (Exception ignored) {}
+                    return new MediaCommandRunner.CommandResult(0, "", "");
+                },
+                new ObjectMapper(),
+                props
+        );
+        PromptTemplateLoader loader = new PromptTemplateLoader();
+        loader.loadAll();
+        ProductDraftService productDraftService = new ProductDraftService(
+                (prompt, images) -> """
+                        {
+                          "productName": "Printed Anarkali Set",
+                          "category": "Kurtis",
+                          "gender": "Women",
+                          "description": "Printed anarkali kurti set."
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        settings.setCategories(List.of("Kurtis"));
+        settings.setGenders(List.of("Women"));
+
+        Notifier noopNotifier = new Notifier(new TelegramGateway() {
+            @Override public boolean isConfigured() { return false; }
+            @Override public String ownerChatId() { return null; }
+            @Override public void sendMessage(String chatId, String text) {}
+            @Override public void sendMessageWithKeyboard(String chatId, String text, List<List<InlineButton>> rows) {}
+            @Override public void sendPhoto(String chatId, String photoUrl, String caption) {}
+            @Override public void sendMediaGroup(String chatId, List<String> photoUrls) {}
+            @Override public void answerCallbackQuery(String callbackQueryId, String text) {}
+            @Override public void clearInlineKeyboard(String chatId, long messageId) {}
+            @Override public List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) { return List.of(); }
+        });
+        VideoService videoService = new VideoService(videoRepo, stubStorage, prepClock);
+        DraftService draftService = new DraftService(videoRepo, videoService, localSettingsService, stubStorage, ffmpegService, productDraftService, prepClock);
+        VideoProcessingService processingService = new VideoProcessingService(
+                videoRepo, stubStorage, ffmpegService, localSettingsService, productDraftService, draftService, noopNotifier, postRunRepo, prepClock
+        );
+        VideoProcessingWorker processingWorker = new VideoProcessingWorker(videoRepo, processingService, props);
+
+        // Startup recovery puts stuck PROCESSING video back to UPLOADED
+        processingWorker.recoverStuckProcessingVideos();
+        assertEquals(VideoStatus.UPLOADED, videoRepo.findById(vid2).orElseThrow().getStatus());
+
+        // Pre-slot scheduler tick processes UPLOADED -> DRAFT -> APPROVED queue waiting for 18:00 IST
+        PostingSchedulerWorker slotWorker = new PostingSchedulerWorker(
+                localSettingsService, postRunRepo, publishingService, videoRepo, draftService, processingService, props, prepClock, null
+        );
+        slotWorker.tick();
+
+        VideoEntity queued = videoRepo.findById(vid2).orElseThrow();
+        assertEquals(VideoStatus.APPROVED, queued.getStatus());
+        assertEquals(1, queued.getQueuePosition());
     }
 
     private static class InMemoryPostRunRepo implements PostRunRepository {

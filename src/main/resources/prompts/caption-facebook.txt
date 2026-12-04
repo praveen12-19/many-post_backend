@@ -10,6 +10,6 @@ Brand Handle: {{BRAND_HANDLE}}
 Return ONLY valid JSON:
 {
   "caption": "Simple, scroll-stopping 2-line Facebook Reel copy: line 1 is a short 5-8 word catchy hook, line 2 is one short friendly line highlighting the look or comfort with warm emojis (❤️ 😊 ✨). Keep it crisp, easy to scan, and do not invent price/fabric/offers.",
-  "hashtags": ["4 to 5 high-reach, searchable 1-2 word fashion/product hashtags (no long mashed phrases)"]
+  "hashtags": ["3 to 5 clear, searchable 1-2 word Facebook hashtags directly relevant to this specific uploaded product and category (e.g. #CottonKurti, #KurtiSet, #MeeshoFinds, #WomensFashion). Avoid generic filler like #TrendingReels."]
 }
-Do NOT include raw URLs, product title, or @mentions in "caption" (@meeshoapp and @meeshocreatorclub are added cleanly at the top automatically).
+Do NOT include raw URLs, product title, #hashtags, or @mentions in "caption" (@meeshoapp and @meeshocreatorclub are added cleanly at the top automatically).

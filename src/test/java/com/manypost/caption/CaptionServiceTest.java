@@ -147,8 +147,11 @@ class CaptionServiceTest {
         assertEquals(5, cap.tags().size());
         assertTrue(cap.body().contains("See this printed kurti set in action."));
         assertTrue(cap.body().contains("Subscribe to our channel for more collection videos"));
-        assertTrue(cap.body().contains("#Kurtis"));
-        assertTrue(cap.body().contains("#MeeshoFinds"));
+        String ytLastLine = cap.body().substring(cap.body().lastIndexOf('\n') + 1).trim();
+        assertEquals(3, ytLastLine.split("\\s+").length);
+        assertTrue(ytLastLine.contains("#Kurti"));
+        assertTrue(ytLastLine.contains("#Meesho"));
+        assertTrue(ytLastLine.contains("#Shorts"));
         assertTrue(cap.body().contains("https://nexora-collection.vercel.app/products/cotton-kurti"));
         assertFalse(cap.body().contains("https://meesho.com/kurti-123"));
         assertTrue(cap.body().contains("@meesho"));
@@ -179,9 +182,14 @@ class CaptionServiceTest {
         assertTrue(fbCap.body().contains("🔗"));
         assertTrue(fbCap.body().contains("#Kurtis"));
         String fbLastLine = fbCap.body().substring(fbCap.body().lastIndexOf('\n') + 1).trim();
-        assertTrue(fbLastLine.split("\\s+").length <= 5);
+        int fbTagCount = fbLastLine.split("\\s+").length;
+        assertTrue(fbTagCount >= 3 && fbTagCount <= 5);
 
         GeneratedCaption ytCap = service.generate(video, Platform.YOUTUBE, settings);
+        String ytLastLine = ytCap.body().substring(ytCap.body().lastIndexOf('\n') + 1).trim();
+        int ytTagCount = ytLastLine.split("\\s+").length;
+        assertTrue(ytTagCount >= 3 && ytTagCount <= 5);
+        assertTrue(ytLastLine.contains("#Shorts"));
         assertTrue(ytCap.title().contains("#Shorts"));
         assertTrue(ytCap.body().contains("❤️"));
         assertTrue(ytCap.body().contains("😊"));
@@ -237,5 +245,60 @@ class CaptionServiceTest {
         assertEquals(1, alerts.size());
         assertTrue(alerts.getFirst().contains("AI caption generation failed"));
         assertTrue(alerts.getFirst().contains("INSTAGRAM"));
+    }
+
+    @Test
+    void hashtagsAcrossAllPlatforms_stayBetween3And5AndStayRelevantToProduct() {
+        GeminiCaptionService threeTagGemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "hook": "Soft cotton comfort!",
+                          "body": "Everyday wear with @meeshoapp and @meeshocreatorclub",
+                          "caption": "Soft cotton comfort!\\nEveryday wear pick ✨",
+                          "title": "Cotton Kurti Set",
+                          "description": "Soft printed cotton kurti set.",
+                          "tags": ["cotton kurti", "kurti set"],
+                          "hashtags": ["CottonKurti", "EthnicWear", "KurtiSet"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService threeTagService = new CompositeCaptionService(threeTagGemini, new TemplateCaptionService());
+
+        GeneratedCaption igThree = threeTagService.generate(video, Platform.INSTAGRAM, settings);
+        String igLastLine = igThree.body().substring(igThree.body().lastIndexOf('\n') + 1).trim();
+        assertEquals("#CottonKurti #EthnicWear #KurtiSet", igLastLine);
+
+        GeneratedCaption fbThree = threeTagService.generate(video, Platform.FACEBOOK, settings);
+        String fbLastLine = fbThree.body().substring(fbThree.body().lastIndexOf('\n') + 1).trim();
+        assertEquals("#CottonKurti #EthnicWear #KurtiSet", fbLastLine);
+
+        // YouTube keeps 3-5 hashtags and includes #Shorts inside the limit (no 6th hashtag appended later)
+        GeneratedCaption ytFour = threeTagService.generate(video, Platform.YOUTUBE, settings);
+        String ytLastLine = ytFour.body().substring(ytFour.body().lastIndexOf('\n') + 1).trim();
+        String[] ytTokens = ytLastLine.split("\\s+");
+        assertEquals(4, ytTokens.length);
+        assertTrue(ytLastLine.contains("#Shorts"));
+
+        // Under-supplied hashtags pad with product/category tags to reach minimum 3
+        GeminiCaptionService oneTagGemini = new GeminiCaptionService(
+                (p, imgs) -> """
+                        {
+                          "hook": "Soft cotton comfort!",
+                          "body": "Everyday wear with @meeshoapp and @meeshocreatorclub",
+                          "caption": "Soft cotton comfort!",
+                          "hashtags": ["#CottonKurti"]
+                        }
+                        """,
+                loader,
+                new ObjectMapper()
+        );
+        CompositeCaptionService paddedService = new CompositeCaptionService(oneTagGemini, new TemplateCaptionService());
+        GeneratedCaption igPadded = paddedService.generate(video, Platform.INSTAGRAM, settings);
+        String igPaddedLine = igPadded.body().substring(igPadded.body().lastIndexOf('\n') + 1).trim();
+        assertEquals(3, igPaddedLine.split("\\s+").length);
+        assertTrue(igPaddedLine.contains("#CottonKurtiSet"));
+        assertTrue(igPaddedLine.contains("#Kurtis"));
     }
 }

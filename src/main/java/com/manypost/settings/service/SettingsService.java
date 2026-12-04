@@ -102,6 +102,8 @@ public class SettingsService {
         List<String> newTimes = spreadTimes(count, entity.getPostTimes());
         entity.setPostsPerDay(count);
         entity.setPostTimes(newTimes);
+        entity.setTodayOverride(null);
+        entity.setTodayOverrideDate(null);
         return toResponse(settingsRepository.save(entity));
     }
 
@@ -110,6 +112,8 @@ public class SettingsService {
         SettingsEntity entity = getEntity();
         List<String> normalized = validateAndSortTimes(entity.getPostsPerDay(), rawTimes);
         entity.setPostTimes(normalized);
+        entity.setTodayOverride(null);
+        entity.setTodayOverrideDate(null);
         return toResponse(settingsRepository.save(entity));
     }
 

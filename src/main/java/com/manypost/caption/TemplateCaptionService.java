@@ -18,16 +18,20 @@ public class TemplateCaptionService implements CaptionService {
                 : "Check out this new pick from Nexora Collections.";
 
         List<String> baseTags = new java.util.ArrayList<>();
+        if (StringUtils.hasText(video.getProductName())) {
+            String compactProduct = video.getProductName().trim().replaceAll("[^A-Za-z0-9]+", "");
+            if (compactProduct.length() > 2 && compactProduct.length() <= 23) {
+                baseTags.add("#" + compactProduct);
+            }
+        }
         if (StringUtils.hasText(video.getCategory())) {
             baseTags.add(video.getCategory().trim());
         }
-        baseTags.addAll(List.of(
-                "#MeeshoFinds",
-                "#WomensFashion",
-                "#TrendingReels",
-                "#OOTD",
-                "#StyleInspo"
-        ));
+        baseTags.add("#MeeshoFinds");
+        baseTags.add(CaptionFormatter.genderHashtag(video));
+
+        List<String> ytTags = new java.util.ArrayList<>(baseTags);
+        ytTags.add("#Shorts");
 
         return switch (platform) {
             case INSTAGRAM -> CaptionFormatter.formatInstagram(
@@ -41,7 +45,7 @@ public class TemplateCaptionService implements CaptionService {
                     "✨ " + name + " ❤️",
                     desc,
                     List.of("Nexora Collections", "Meesho Finds", name, "Shorts"),
-                    baseTags,
+                    ytTags,
                     video,
                     settings
             );

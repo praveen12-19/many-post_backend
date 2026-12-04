@@ -349,7 +349,7 @@ public class LowViewInsightsService {
         if (hasZeroOrLowViews) {
             return platform == Platform.YOUTUBE
                     ? "Keep Shorts title under 60 chars with a curiosity hook + #Shorts and stronger first-frame visual."
-                    : "Use a stronger 2-second movement/try-on hook + 4-5 high-reach niche hashtags.";
+                    : "Use a stronger 2-second movement/try-on hook + 3-5 clear, product-relevant hashtags.";
         }
         return best != null && best.istHour() != null
                 ? String.format("Viewers engage well when reached; test shifting slot closer to %02d:00 IST and tighten cover frame.", best.istHour())

@@ -11,6 +11,6 @@ Return ONLY valid JSON:
 {
   "hook": "short scroll-stopping opening line with warm emojis like ❤️ 😊 ✨",
   "body": "1-2 short sentences about the product with relevant emojis (❤️ 😊 ✨) naturally tagging @meeshoapp and @meeshocreatorclub, without inventing price/fabric/offers",
-  "hashtags": ["EXACTLY 5 best high-reach, currently trending, searchable 1-2 word Instagram Reels hashtags for this dress/product (e.g. #MidiDress, #MeeshoFinds, #WomensFashion, #OOTD, #TrendingReels). No long mashed phrases."]
+  "hashtags": ["3 to 5 clear, searchable 1-2 word Instagram hashtags directly relevant to this specific uploaded product and category (e.g. #CottonKurti, #KurtiSet, #MeeshoFinds, #WomensFashion). Avoid unrelated generic filler."]
 }
-Do NOT include raw URLs in the text. Naturally tag @meeshoapp and @meeshocreatorclub once inside "body".
+Do NOT include raw URLs or #hashtags inside "hook" or "body". Naturally tag @meeshoapp and @meeshocreatorclub once inside "body".

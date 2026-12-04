@@ -15,6 +15,8 @@ final class CaptionFormatter {
     static final int INSTAGRAM_MAX_LEN = 2200;
     static final int YOUTUBE_TITLE_MAX_LEN = 100;
     static final int YOUTUBE_MAX_TAGS = 5;
+    static final int MIN_HASHTAGS = 3;
+    static final int MAX_HASHTAGS = 5;
     static final String DISCLOSURE = "Affiliate link · #ad";
     static final List<String> MEESHO_PARTNER_HANDLES = List.of("@meeshoapp", "@meeshocreatorclub");
 
@@ -60,7 +62,7 @@ final class CaptionFormatter {
         String header = String.join("\n\n", headerParts);
 
         String targetUrl = resolveTargetUrl(video);
-        String tagLine = formatHashtags(hashtags, 5, 5, settings.getBrandHandle(), video);
+        String tagLine = formatHashtags(hashtags, MIN_HASHTAGS, MAX_HASHTAGS, video, false);
         String mentions = buildSocialMentions(header, settings.getBrandHandle());
 
         List<String> footerLines = new ArrayList<>();
@@ -92,7 +94,7 @@ final class CaptionFormatter {
         String title = buildYouTubeTitle(rawTitle, video.getProductName());
         String targetUrl = resolveTargetUrl(video);
         String handle = normalizeHandle(settings.getBrandHandle());
-        String tagLine = formatHashtags(hashtags, 5, 5, settings.getBrandHandle(), video);
+        String tagLine = formatHashtags(hashtags, MIN_HASHTAGS, MAX_HASHTAGS, video, true);
 
         String aboutText = StringUtils.hasText(rawDescription)
                 ? rawDescription.trim()
@@ -145,7 +147,7 @@ final class CaptionFormatter {
 
         String targetUrl = resolveTargetUrl(video);
         String mentions = buildSocialMentions(header, settings.getBrandHandle());
-        String tagLine = formatHashtags(hashtags, 4, 5, settings.getBrandHandle(), video);
+        String tagLine = formatHashtags(hashtags, MIN_HASHTAGS, MAX_HASHTAGS, video, false);
 
         StringBuilder sb = new StringBuilder();
         if (!headerParts.isEmpty()) {
@@ -234,25 +236,36 @@ final class CaptionFormatter {
             List<String> raw,
             int minCount,
             int maxCount,
-            String brandHandle,
-            VideoEntity video) {
+            VideoEntity video,
+            boolean includeShorts) {
         Map<String, String> tagsByLower = new LinkedHashMap<>();
+        boolean rawHasShorts = raw != null && raw.stream()
+                .filter(StringUtils::hasText)
+                .anyMatch(item -> "#shorts".equalsIgnoreCase(normalizeHashtagToken(item)));
+        int rawLimit = includeShorts && !rawHasShorts ? Math.max(0, maxCount - 1) : maxCount;
 
         if (raw != null) {
             for (String item : raw) {
-                if (tagsByLower.size() >= maxCount) {
+                if (tagsByLower.size() >= rawLimit) {
                     break;
                 }
-                addHashtagToken(tagsByLower, item, maxCount);
+                addHashtagToken(tagsByLower, item, rawLimit);
             }
         }
 
+        if (includeShorts && !tagsByLower.containsKey("#shorts") && tagsByLower.size() < maxCount) {
+            tagsByLower.put("#shorts", "#Shorts");
+        }
+
+        if (video != null && tagsByLower.size() < minCount) {
+            addDerivedHashtag(tagsByLower, video.getProductName(), maxCount);
+        }
         if (video != null && tagsByLower.size() < minCount) {
             addDerivedHashtag(tagsByLower, video.getCategory(), maxCount);
         }
 
-        List<String> reachDefaults = buildReachDefaults(video);
-        for (String def : reachDefaults) {
+        List<String> relevantDefaults = buildRelevantDefaults(video);
+        for (String def : relevantDefaults) {
             if (tagsByLower.size() >= minCount || tagsByLower.size() >= maxCount) {
                 break;
             }
@@ -261,22 +274,23 @@ final class CaptionFormatter {
         return String.join(" ", tagsByLower.values());
     }
 
-    private static List<String> buildReachDefaults(VideoEntity video) {
+    private static List<String> buildRelevantDefaults(VideoEntity video) {
+        return List.of(
+                "#MeeshoFinds",
+                genderHashtag(video),
+                "#DailyWear",
+                "#NexoraCollections"
+        );
+    }
+
+    static String genderHashtag(VideoEntity video) {
         String gender = video != null && video.getGender() != null ? video.getGender().trim().toLowerCase() : "";
-        String genderTag = switch (gender) {
+        return switch (gender) {
             case "women", "woman", "female" -> "#WomensFashion";
             case "men", "man", "male" -> "#MensFashion";
             case "kids", "kid" -> "#KidsFashion";
             default -> "#FashionFinds";
         };
-        return List.of(
-                "#MeeshoFinds",
-                genderTag,
-                "#TrendingReels",
-                "#OOTD",
-                "#StyleInspo",
-                "#NexoraCollections"
-        );
     }
 
     private static void addDerivedHashtag(Map<String, String> tagsByLower, String source, int maxCount) {
@@ -294,7 +308,7 @@ final class CaptionFormatter {
             }
         }
         String candidate = camel.toString();
-        if (candidate.length() > 2 && candidate.length() <= 20) {
+        if (candidate.length() > 2 && candidate.length() <= 24 && !"#ad".equalsIgnoreCase(candidate)) {
             tagsByLower.putIfAbsent(candidate.toLowerCase(), candidate);
         }
     }
@@ -303,15 +317,20 @@ final class CaptionFormatter {
         if (!StringUtils.hasText(item) || tagsByLower.size() >= maxCount) {
             return;
         }
+        String clean = normalizeHashtagToken(item);
+        if (clean.length() > 2
+                && clean.length() <= 24
+                && !clean.matches("^#\\d+$")
+                && !"#ad".equalsIgnoreCase(clean)) {
+            tagsByLower.putIfAbsent(clean.toLowerCase(), clean);
+        }
+    }
+
+    private static String normalizeHashtagToken(String item) {
         String clean = item.trim()
                 .replaceAll("['’]s\\b", "")
                 .replaceAll("[^A-Za-z0-9_#]+", "");
-        if (!clean.startsWith("#")) {
-            clean = "#" + clean;
-        }
-        if (clean.length() > 2 && clean.length() <= 24) {
-            tagsByLower.putIfAbsent(clean.toLowerCase(), clean);
-        }
+        return clean.startsWith("#") ? clean : "#" + clean;
     }
 
     private static String safeLine(String raw) {

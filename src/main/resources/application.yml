@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: many-post-backend
+  task:
+    scheduling:
+      pool:
+        size: 4
   config:
     import: optional:file:.env[.properties]
   datasource:
